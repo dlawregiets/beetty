@@ -94,8 +94,11 @@ broker that topics still use is refused (`<n> topic(s) still use this broker`),
 and so is removing the last one. In the broker editor the password is masked
 and `space` toggles clean session.
 
-Templates and dedupe settings on existing topics are preserved when you edit
-their name, filter, broker, QoS, notify or send settings. In the topic editor
+Dedupe settings on existing topics are preserved when you edit their name,
+filter, broker, QoS, notify or send settings. The **Title template** and
+**Body template** fields edit `templateTitle`/`templateBody`; leaving one blank
+removes it, and a template that does not compile is refused with the error
+before it is saved. In the topic editor
 `space` toggles the notify and send fields, and on the **Broker** field
 `space`, `←` and `→` pick the broker; a new topic starts on the first broker. With sending on, the publish topic (or the filter, when it is
 blank) must be concrete (no `+` or `#`) and match the filter, so a wildcard
@@ -305,8 +308,11 @@ so containers never run off screen.
   on their own broker.
 - Unwraps the `{clientId, message}` envelope and marks your own loopback
   messages so they can be identified.
-- Applies `templateTitle`/`templateBody` (`{{path | filter}}` with `upper`,
-  `lower`, `truncate(n)`, `default("x")`, `json`).
+- Applies `templateTitle`/`templateBody` (`{{path | filter}}` with the same
+  filters as the Flutter client: `date(pattern)`, `timeago`, `duration`,
+  `truncate(n)`, `default(x)`, `join(sep)`, `upper`, `lower`, `json`,
+  `number(decimals)`). A template that does not compile falls back to the
+  message as-is.
 - Deduplicates by the configured id path, falling back to a payload hash per
   dedupe window, separately per broker.
 - Rings the terminal bell and posts a desktop notification (via

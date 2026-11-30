@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
+	"github.com/dlawregiets/beetty/tui/internal/feed"
 	"github.com/dlawregiets/beetty/tui/internal/mqtt"
 )
 
@@ -36,6 +37,8 @@ const (
 const (
 	topicName = iota
 	topicFilter
+	topicTitleTemplate
+	topicBodyTemplate
 	topicBroker
 	topicQoS
 	topicNotify
@@ -327,6 +330,8 @@ func (m *Model) openTopicEditor(index int) {
 	m.topicFields = []setupField{
 		{label: "Name (optional)", value: topic.Name},
 		{label: "Topic filter", value: topic.Filter},
+		{label: "Title template", value: derefString(topic.TemplateTitle)},
+		{label: "Body template", value: derefString(topic.TemplateBody)},
 		{label: "Broker", value: m.topicBrokerLabel()},
 		{label: "QoS (0-2)", value: strconv.Itoa(topic.QoS)},
 		{label: "Notify (y/n)", value: yesNo(topic.Notify)},
@@ -356,6 +361,22 @@ func yesNo(v bool) string {
 		return "y"
 	}
 	return "n"
+}
+
+// derefString shows an optional config string in the editor.
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// optionalString writes an empty editor field back as an absent setting.
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 func (m Model) handleTopicKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -435,6 +456,23 @@ func (m Model) saveTopic() (tea.Model, tea.Cmd) {
 	}
 	broker := m.brokersDraft[m.topicBrokerIndex%len(m.brokersDraft)].ID
 
+	titleTemplate := strings.TrimSpace(m.topicFields[topicTitleTemplate].value)
+	bodyTemplate := strings.TrimSpace(m.topicFields[topicBodyTemplate].value)
+	// A template that cannot compile would silently show raw payloads, so the
+	// editor refuses it here instead.
+	for _, template := range []struct{ label, source string }{
+		{"Title template", titleTemplate},
+		{"Body template", bodyTemplate},
+	} {
+		if template.source == "" {
+			continue
+		}
+		if _, err := feed.RenderTemplate(template.source, nil); err != nil {
+			m.topicErr = template.label + ": " + err.Error()
+			return m, nil
+		}
+	}
+
 	notify := strings.EqualFold(strings.TrimSpace(m.topicFields[topicNotify].value), "y")
 	send := strings.EqualFold(strings.TrimSpace(m.topicFields[topicSend].value), "y")
 	publishTopic := strings.TrimSpace(m.topicFields[topicPublish].value)
@@ -470,6 +508,8 @@ func (m Model) saveTopic() (tea.Model, tea.Cmd) {
 	}
 	topic.Broker = broker
 	topic.QoS = qos
+	topic.TemplateTitle = optionalString(titleTemplate)
+	topic.TemplateBody = optionalString(bodyTemplate)
 	topic.Notify = notify
 	topic.PublishEnabled = send
 	topic.PublishTopic = publishTopic
