@@ -62,6 +62,7 @@ func (m *Manager) Apply(cfg config.Config) error {
 			for _, c := range next {
 				c.Close()
 			}
+			//nolint:staticcheck // ST1005: user-facing, matches the phrases config uses
 			return fmt.Errorf("Broker %d (%s): %w", index+1, broker.DisplayName(), err)
 		}
 		next[id] = client
@@ -81,6 +82,7 @@ func Validate(cfg config.Config) error {
 			continue
 		}
 		if _, err := ParseBroker(broker.URL); err != nil {
+			//nolint:staticcheck // ST1005: user-facing, matches the phrases config uses
 			return fmt.Errorf("Broker %d (%s): %w", index+1, broker.DisplayName(), err)
 		}
 	}

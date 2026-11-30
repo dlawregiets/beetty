@@ -223,7 +223,7 @@ func TestSendScreenWithoutSendEnabledTopics(t *testing.T) {
 		t.Errorf("send screen should explain how to enable sending\n%s", view)
 	}
 	m = typeInto(t, m, "x")
-	m = press(t, m, enter)
+	press(t, m, enter)
 	if len(*sent) != 0 {
 		t.Error("nothing can be sent without a topic")
 	}

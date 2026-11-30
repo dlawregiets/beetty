@@ -13,7 +13,7 @@ func freePort(t *testing.T) string {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
-	l.Close()
+	_ = l.Close()
 	return addr
 }
 
@@ -38,14 +38,14 @@ func TestNewFailsWhenWebSocketAddressIsBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer busy.Close()
+	defer func() { _ = busy.Close() }()
 	broker, err := New(Config{
 		WebSocket:      Listener{Address: busy.Addr().String()},
 		Authentication: testUsers(),
 		LogLevel:       "error",
 	})
 	if err == nil {
-		broker.Close()
+		_ = broker.Close()
 		t.Fatal("New succeeded with a WebSocket address already in use")
 	}
 }
@@ -65,5 +65,5 @@ func TestNewReleasesTCPPortWhenALaterStepFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TCP port still bound after the failure: %v", err)
 	}
-	l.Close()
+	_ = l.Close()
 }

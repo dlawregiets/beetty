@@ -1,0 +1,39 @@
+{
+  "tcp": {
+    "address": ":1883"
+  },
+  "websocket": {
+    "address": ":9001"
+  },
+  "authentication": {
+    "users": [
+      {
+        "username": "beetty",
+        "password": "change-me"
+      },
+      {
+        "username": "phone",
+        "password": "change-me-too",
+        "acl": [
+          {
+            "filter": "beetty/private/#",
+            "access": "deny"
+          },
+          {
+            "filter": "beetty/#",
+            "access": "readwrite"
+          },
+          {
+            "filter": "opencode/#",
+            "access": "read"
+          },
+          {
+            "filter": "status/+/phone",
+            "access": "write"
+          }
+        ]
+      }
+    ]
+  },
+  "log_level": "info"
+}

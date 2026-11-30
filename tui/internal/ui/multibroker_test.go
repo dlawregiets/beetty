@@ -115,7 +115,7 @@ func TestSendUsesTheTopicsBroker(t *testing.T) {
 	}
 
 	m = mustUpdate(t, m, StateMsg{Broker: "work", State: mqtt.StateConnected})
-	m = press(t, m, enter)
+	press(t, m, enter)
 	if len(*sent) != 1 || (*sent)[0].broker != "work" || (*sent)[0].topic != "alerts/beetty" {
 		t.Errorf("sent = %+v, want one publish through work", *sent)
 	}

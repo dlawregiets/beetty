@@ -109,7 +109,7 @@ func WriteBackup(path string, raw []byte) (string, error) {
 		return "", fmt.Errorf("write config backup %s: %w", backup, err)
 	}
 	if _, err := file.Write(raw); err != nil {
-		file.Close()
+		_ = file.Close()
 		return "", fmt.Errorf("write config backup %s: %w", backup, err)
 	}
 	if err := file.Close(); err != nil {

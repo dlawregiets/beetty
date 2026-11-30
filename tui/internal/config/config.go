@@ -321,6 +321,7 @@ func EnsureClientID(path string, cfg *Config) error {
 // Validate reports the first problem the TUI cannot work around.
 func (c Config) Validate() error {
 	if len(c.Brokers) == 0 {
+		//nolint:staticcheck // ST1005: user-facing message, shown as-is in the setup screen
 		return fmt.Errorf("At least one broker is required")
 	}
 	brokers := map[string]bool{}
