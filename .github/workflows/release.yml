@@ -1,0 +1,244 @@
+name: Release
+
+# Tag a commit whose pubspec version matches the tag (v1.8.3 for
+# `version: 1.8.3+76`) and this builds every client, then publishes the assets
+# on a GitHub release. The APK is signed with the release keystore when the
+# ANDROID_* secrets are set, and with the debug key otherwise.
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the version and check it against the tag
+        id: version
+        run: |
+          set -euo pipefail
+          raw="$(sed -n 's/^version:[[:space:]]*//p' flutter_app/pubspec.yaml | head -n1)"
+          version="${raw%%+*}"
+          build="${raw##*+}"
+          tag="${GITHUB_REF_NAME#v}"
+          if [ -z "$version" ] || [ -z "$build" ]; then
+            echo "::error::could not read the version from flutter_app/pubspec.yaml"
+            exit 1
+          fi
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match pubspec version ${raw}"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "build=${build}" >> "$GITHUB_OUTPUT"
+
+  apk:
+    name: Android APK
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;36.1.0 ndk;28.2.13676358'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: flutter_app/.fvmrc
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      # flutter_app/android/app/build.gradle.kts reads this file and signs with
+      # it when present; without it the release build uses the debug key.
+      # storeFile is resolved from the repository root.
+      - name: Use the release keystore
+        id: signing
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          set -euo pipefail
+          mkdir -p .toolchains/keys
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > .toolchains/keys/release.jks
+          {
+            echo "storeFile=.toolchains/keys/release.jks"
+            echo "storePassword=${KEYSTORE_PASSWORD}"
+            echo "keyAlias=${KEY_ALIAS}"
+            echo "keyPassword=${KEY_PASSWORD}"
+          } > .toolchains/keys/keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build the APK
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          flutter build apk --release
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "../dist/beetty-${{ needs.meta.outputs.version }}-b${{ needs.meta.outputs.build }}-arm64.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-apk
+          path: dist/*
+          if-no-files-found: error
+
+  web:
+    name: Web bundle
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: flutter_app/.fvmrc
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      - name: Build the web bundle
+        run: |
+          set -euo pipefail
+          scripts/web-build.sh
+          mkdir -p dist
+          tar -czf "dist/beetty-${{ needs.meta.outputs.version }}-web.tar.gz" \
+            -C flutter_app/build/web .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-web
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS app
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: flutter_app/.fvmrc
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      - name: Build the DMG
+        run: |
+          set -euo pipefail
+          scripts/mac-flutter-build.sh --dmg
+          mkdir -p dist
+          cp flutter_app/build/macos/dmg/*.dmg dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: dist/*
+          if-no-files-found: error
+
+  tui:
+    name: Terminal client
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tui/go.mod
+          cache-dependency-path: tui/go.sum
+
+      - name: Cross-compile every supported platform
+        working-directory: tui
+        run: |
+          set -euo pipefail
+          version='${{ needs.meta.outputs.version }}'
+          mkdir -p ../dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            goos="${target%/*}"
+            goarch="${target#*/}"
+            ext=""
+            [ "$goos" = windows ] && ext=".exe"
+            out="../dist/beetty-${version}-${goos}-${goarch}${ext}"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath \
+              -ldflags "-s -w -X github.com/dlawregiets/beetty/tui/internal/ui.Version=${version}" \
+              -o "$out" ./cmd/beetty
+            echo "built ${out}"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-tui
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    needs: [meta, apk, web, macos, tui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: |
+            **Android** — `arm64` only, like the local release build.
+            ${{ needs.apk.outputs.signed == 'true' && 'Signed with the release key.' || 'Signed with the debug key: fine for sideloading, but it cannot be updated over a Play/release-key install.' }}
+
+            **macOS** — ad-hoc signed and not notarized, so Gatekeeper blocks it.
+            Right-click the app → Open, or run
+            `xattr -dr com.apple.quarantine /Applications/Beetty.app`.
+
+            **Web** — static bundle; serve it over HTTPS. Browsers cannot open
+            raw MQTT TCP, so the broker needs a `ws://`/`wss://` listener.
+
+            **Terminal** — single Go binaries per OS/arch; see
+            `CONTRIBUTING.md` to build from source instead.

@@ -1,0 +1,25 @@
+{
+  "source": "opencode",
+  "schemaVersion": 1,
+  "id": "evt_01j9x3k8m3",
+  "timestamp": "2026-11-09T09:25:00.000Z",
+  "event": "session.execution.failed",
+  "kind": "failed",
+  "title": "opencode-mqtt-notify: failed",
+  "body": "Refactor auth — Provider returned 529 overloaded",
+  "project": "opencode-mqtt-notify",
+  "directory": "/home/you/code/opencode-mqtt-notify",
+  "sessionID": "ses_01j9x3k8m2",
+  "sessionTitle": "Refactor auth",
+  "agent": "build",
+  "model": "anthropic/claude-sonnet-5-5",
+  "durationMs": 8123,
+  "status": "failed",
+  "detail": {
+    "error": {
+      "type": "api_error",
+      "message": "Provider returned 529 overloaded",
+      "status": 529
+    }
+  }
+}

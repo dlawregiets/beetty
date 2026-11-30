@@ -1,0 +1,19 @@
+{
+  "source": "opencode",
+  "schemaVersion": 1,
+  "id": "evt_01j9x3k8m2",
+  "timestamp": "2026-11-09T09:19:00.123Z",
+  "event": "session.execution.succeeded",
+  "kind": "finished",
+  "title": "opencode-mqtt-notify: finished",
+  "body": "Refactor auth — Done. I fixed the N+1 query in UserList.",
+  "project": "opencode-mqtt-notify",
+  "directory": "/home/you/code/opencode-mqtt-notify",
+  "sessionID": "ses_01j9x3k8m2",
+  "sessionTitle": "Refactor auth",
+  "agent": "build",
+  "model": "anthropic/claude-sonnet-5-5",
+  "durationMs": 48321,
+  "summary": "Done. I fixed the N+1 query in UserList.",
+  "status": "succeeded"
+}

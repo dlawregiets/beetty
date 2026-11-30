@@ -1,0 +1,22 @@
+# The web image only needs flutter_app/ and scripts/. Everything else is either
+# rebuilt inside the image or belongs to another client, and sending it just
+# slows the build down.
+
+.git
+.gradle
+.idea
+.toolchains
+local.properties
+
+# Generated or local-only output.
+**/build
+**/.dart_tool
+**/.flutter-plugins-dependencies
+**/*.iml
+
+node_modules
+mockups
+docs
+
+*.log
+.DS_Store

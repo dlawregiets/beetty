@@ -1,0 +1,39 @@
+{
+    "name": "Beetty",
+    "short_name": "Beetty",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#1A1A1A",
+    "theme_color": "#1A1A1A",
+    "description": "Personal MQTT notification feed with JSON templates.",
+    "orientation": "any",
+    "prefer_related_applications": false,
+    "categories": [
+        "productivity",
+        "utilities"
+    ],
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

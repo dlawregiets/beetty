@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "clientId": "",
+  "brokers": [
+    {
+      "id": "home",
+      "name": "Home",
+      "url": "mqtt://broker.local:1883",
+      "username": "",
+      "password": "",
+      "keepAliveSeconds": 60,
+      "cleanSession": false
+    }
+  ],
+  "topics": [
+    {
+      "id": "topic-opencode",
+      "name": "OpenCode notifications",
+      "broker": "home",
+      "filter": "opencode/#",
+      "qos": 1,
+      "dedupeIdPath": "id",
+      "dedupeWindowSeconds": 5,
+      "templateTitle": "{{title}}",
+      "templateBody": "{{body}}",
+      "notify": true
+    },
+    {
+      "id": "share",
+      "name": "Shared links",
+      "broker": "home",
+      "filter": "beetty/share",
+      "qos": 1,
+      "dedupeIdPath": "",
+      "dedupeWindowSeconds": 2,
+      "templateTitle": null,
+      "templateBody": null,
+      "notify": false,
+      "publishEnabled": true,
+      "publishTopic": "beetty/share"
+    }
+  ],
+  "retention": {
+    "maxMessages": 1000,
+    "maxAgeDays": 14
+  },
+  "notifications": {
+    "burstWindowSeconds": 10,
+    "burstMax": 5,
+    "hideContentOnLockscreen": false
+  }
+}

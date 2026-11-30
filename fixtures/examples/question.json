@@ -1,0 +1,32 @@
+{
+  "source": "opencode",
+  "schemaVersion": 1,
+  "id": "evt_01j9x3k8m6",
+  "timestamp": "2026-11-09T09:35:00.000Z",
+  "event": "form.created",
+  "kind": "question",
+  "title": "opencode-mqtt-notify: needs an answer",
+  "body": "Which test runner should I use?",
+  "project": "opencode-mqtt-notify",
+  "directory": "/home/you/code/opencode-mqtt-notify",
+  "sessionID": "ses_01j9x3k8m2",
+  "sessionTitle": "Refactor auth",
+  "agent": "build",
+  "model": "anthropic/claude-sonnet-5-5",
+  "detail": {
+    "formID": "form_01j9x3k8m6",
+    "formTitle": "Which test runner should I use?",
+    "fields": [
+      {
+        "key": "runner",
+        "type": "string",
+        "title": "Test runner",
+        "required": true,
+        "options": [
+          { "value": "vitest", "label": "Vitest" },
+          { "value": "node-test", "label": "node:test" }
+        ]
+      }
+    ]
+  }
+}

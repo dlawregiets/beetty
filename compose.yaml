@@ -1,0 +1,25 @@
+# Builds and serves the Flutter web client.
+#
+#   docker compose up --build -d      # build the image, start serving
+#   docker compose logs -f web
+#   docker compose down
+#
+# Then open http://localhost:8080. Set WEB_PORT to serve somewhere else, and
+# FLUTTER_VERSION to override the version pinned in flutter_app/.fvmrc.
+
+name: beetty
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Empty means "use flutter_app/.fvmrc".
+        FLUTTER_VERSION: ${FLUTTER_VERSION:-}
+    image: beetty-web:latest
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    restart: unless-stopped
+    # No volumes: the bundle is baked into the image, and browser state lives
+    # in the browser (local storage plus drift's WASM database).

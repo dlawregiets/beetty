@@ -1,0 +1,124 @@
+name: beetty
+description: "Personal MQTT notification feed for Android, macOS, and the web."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.8.3+76
+
+environment:
+  sdk: ^3.13.7
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  mqtt_client: ^10.14.0
+  drift: ^2.35.4
+  path_provider: ^2.1.6
+  archive: ^4.6.0
+  file_picker: ^13.3.2
+  url_launcher: ^6.3.3
+  crypto: ^3.0.8
+  flutter_local_notifications: ^23.0.0
+  path: ^1.9.1
+  web: ^1.1.2
+  audioplayers: ^6.8.1
+  package_info_plus: ^10.2.2
+  flutter_markdown_plus: ^1.0.12
+  markdown: ^7.3.1
+  share_plus: ^13.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^6.0.0
+  build_runner: ^2.17.1
+  drift_dev: ^2.35.3
+  flutter_launcher_icons: ^0.14.4
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/sounds/
+    - assets/fonts/OFL.txt
+
+  # JetBrainsMono Nerd Font Mono (Nerd Fonts v3.4.0), the app-wide font so the
+  # app matches the terminal client. Licensed under the SIL OFL 1.1
+  # (assets/fonts/OFL.txt, registered with LicenseRegistry in main.dart).
+  fonts:
+    - family: BeettyMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMonoNerdFontMono-Regular.ttf
+        - asset: assets/fonts/JetBrainsMonoNerdFontMono-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/JetBrainsMonoNerdFontMono-Italic.ttf
+          style: italic
+
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path_android: assets/images/beetty_android_icon.png
+  adaptive_icon_background: "#FFFDF5"
+  adaptive_icon_foreground: assets/images/beetty_foreground.png
+  # 0 keeps the art at the size it is drawn; the default 16% inset shrinks
+  # the mascot well inside the launcher mask.
+  adaptive_icon_foreground_inset: 0
+  min_sdk_android: 26
+  macos:
+    generate: true
+    image_path: assets/images/beetty_icon.png

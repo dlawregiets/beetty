@@ -1,0 +1,23 @@
+Beetty
+Copyright 2026 Doug Steigerwald
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles third-party components under their own licenses:
+
+* JetBrains Mono Nerd Font (flutter_app/assets/fonts/), Copyright 2020 The
+  JetBrains Mono Project Authors, with icon glyphs from the Nerd Fonts project.
+  SIL Open Font License 1.1, see flutter_app/assets/fonts/OFL.txt.
+
+* Fraunces, Manrope and JetBrains Mono web fonts (mockups/assets/fonts/).
+  SIL Open Font License 1.1, see mockups/assets/fonts/OFL.txt.
+
+* Eclipse Paho MQTT Go client (used by the terminal client), Copyright the
+  Eclipse Paho project contributors. Used under the Eclipse Distribution
+  License 1.0 (BSD-3-Clause); also available under the Eclipse Public
+  License 2.0.
+
+The licenses of every Go module linked into the terminal client are in
+tui/cmd/beetty/third_party_notices.txt and are printed by `beetty --licenses`.
+The licenses of the Dart and Flutter packages in the app are shown on its
+Settings > Open-source licenses page.

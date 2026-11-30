@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "clientId": "beetty-0123456789ab",
+  "brokers": [
+    {
+      "id": "home",
+      "name": "Home",
+      "url": "mqtt://broker.local:1883",
+      "username": "beetty",
+      "password": "secret",
+      "keepAliveSeconds": 60,
+      "cleanSession": false
+    },
+    {
+      "id": "work",
+      "name": "Work",
+      "url": "mqtts://mqtt.example.com:8883",
+      "username": "",
+      "password": "",
+      "keepAliveSeconds": 120,
+      "cleanSession": true
+    }
+  ],
+  "topics": [
+    {
+      "id": "home-alerts",
+      "name": "Home alerts",
+      "broker": "home",
+      "filter": "alerts/#",
+      "qos": 1,
+      "notify": true
+    },
+    {
+      "id": "work-alerts",
+      "name": "Work alerts",
+      "broker": "work",
+      "filter": "alerts/#",
+      "qos": 2,
+      "publishEnabled": true,
+      "publishTopic": "alerts/beetty"
+    }
+  ],
+  "retention": {"maxMessages": 1000, "maxAgeDays": 14},
+  "notifications": {"burstWindowSeconds": 10, "burstMax": 5, "hideContentOnLockscreen": false}
+}

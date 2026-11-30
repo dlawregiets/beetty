@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "clientId": "beetty-0123456789ab",
+  "broker": {
+    "url": "mqtt://broker.local:1883",
+    "username": "beetty",
+    "password": "secret",
+    "keepAliveSeconds": 30,
+    "cleanSession": false
+  },
+  "topics": [
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "filter": "opencode/#",
+      "qos": 1,
+      "notify": true
+    },
+    {
+      "id": "share",
+      "name": "Shared links",
+      "filter": "beetty/share",
+      "qos": 0,
+      "publishEnabled": true,
+      "publishTopic": "beetty/share"
+    }
+  ],
+  "retention": {"maxMessages": 500, "maxAgeDays": 7},
+  "notifications": {"burstWindowSeconds": 10, "burstMax": 5, "hideContentOnLockscreen": false}
+}

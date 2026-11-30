@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Gradients for subtle depth while keeping flat vector clean edges -->
+    <linearGradient id="hexGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFB13B" />
+      <stop offset="100%" stop-color="#F7941D" />
+    </linearGradient>
+    <linearGradient id="wingGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#CBEFF7" />
+      <stop offset="100%" stop-color="#9ADCEF" />
+    </linearGradient>
+    <linearGradient id="phoneScreen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#87D1C5" />
+      <stop offset="100%" stop-color="#58B0A3" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" fill="#FFFFFF" />
+
+  <!-- Top Honeycomb Wings -->
+  <g stroke="#F08A24" stroke-width="4" stroke-linejoin="round" fill="url(#hexGrad)">
+    <!-- Left Hexagon -->
+    <polygon points="180,206 208,222 208,254 180,270 152,254 152,222" />
+    <!-- Right Hexagon -->
+    <polygon points="332,206 360,222 360,254 332,270 304,254 304,222" />
+  </g>
+
+  <!-- Bottom Translucent Blue Wings -->
+  <g stroke="#85CBE0" stroke-width="4" fill="url(#wingGrad)">
+    <!-- Left Lower Wing -->
+    <path d="M 205,260 C 165,260 140,285 148,312 C 156,338 190,342 212,320 Z" />
+    <!-- Left Wing Highlight -->
+    <path d="M 164,282 C 174,274 188,272 198,275" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.85" />
+    
+    <!-- Right Lower Wing -->
+    <path d="M 307,260 C 347,260 372,285 364,312 C 356,338 322,342 300,320 Z" />
+    <!-- Right Wing Highlight -->
+    <path d="M 348,282 C 338,274 324,272 314,275" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.85" />
+  </g>
+
+  <!-- Bee Stinger -->
+  <polygon points="242,356 268,356 255,382" fill="#1E3542" stroke="#1E3542" stroke-width="4" stroke-linejoin="round" />
+
+  <!-- Bee Body -->
+  <g>
+    <clipPath id="bodyClip">
+      <ellipse cx="254" cy="296" rx="58" ry="64" />
+    </clipPath>
+
+    <!-- Yellow Base -->
+    <ellipse cx="254" cy="296" rx="58" ry="64" fill="#FFCA3A" />
+
+    <!-- Dark Navy Stripes -->
+    <g clip-path="url(#bodyClip)" fill="#1E3542">
+      <!-- Top Neck Collar -->
+      <path d="M 190,242 Q 254,264 318,242 L 318,270 Q 254,292 190,270 Z" />
+      <!-- Middle Stripe -->
+      <path d="M 190,292 Q 254,314 318,292 L 318,314 Q 254,336 190,314 Z" />
+      <!-- Bottom Stripe -->
+      <path d="M 190,334 Q 254,352 318,334 L 318,365 L 190,365 Z" />
+    </g>
+
+    <!-- Body Outline -->
+    <ellipse cx="254" cy="296" rx="58" ry="64" fill="none" stroke="#1E3542" stroke-width="6" />
+  </g>
+
+  <!-- Antennae -->
+  <g fill="none" stroke="#1E3542" stroke-width="5.5" stroke-linecap="round">
+    <path d="M 236,174 Q 226,144 206,142" />
+    <path d="M 272,174 Q 282,144 302,142" />
+  </g>
+  <circle cx="204" cy="142" r="8" fill="#FFCA3A" stroke="#1E3542" stroke-width="5" />
+  <circle cx="304" cy="142" r="8" fill="#FFCA3A" stroke="#1E3542" stroke-width="5" />
+
+  <!-- Bee Head -->
+  <g>
+    <ellipse cx="254" cy="218" rx="58" ry="52" fill="#FFCA3A" stroke="#1E3542" stroke-width="6" />
+    <!-- Subtle Inner Rim Highlight -->
+    <path d="M 206,204 A 50,44 0 0,1 302,204" fill="none" stroke="#FFE07D" stroke-width="4" stroke-linecap="round" />
+
+    <!-- Eyes -->
+    <circle cx="231" cy="218" r="8.5" fill="#1E3542" />
+    <circle cx="228.5" cy="215.5" r="2.8" fill="#FFFFFF" />
+
+    <circle cx="277" cy="218" r="8.5" fill="#1E3542" />
+    <circle cx="274.5" cy="215.5" r="2.8" fill="#FFFFFF" />
+
+    <!-- Smile -->
+    <path d="M 242,235 Q 254,246 266,235" fill="none" stroke="#1E3542" stroke-width="5" stroke-linecap="round" />
+  </g>
+
+  <!-- Smartphone -->
+  <g transform="translate(295, 298) rotate(14)">
+    <!-- Phone Outer Case -->
+    <rect x="-27" y="-52" width="54" height="104" rx="12" fill="#2A586B" stroke="#1E3542" stroke-width="5.5" />
+    <!-- Screen -->
+    <rect x="-20" y="-42" width="40" height="74" rx="6" fill="url(#phoneScreen)" stroke="#1E3542" stroke-width="3" />
+    <!-- Speaker Slot -->
+    <line x1="-6" y1="-35" x2="6" y2="-35" stroke="#1E3542" stroke-width="2.5" stroke-linecap="round" />
+    <!-- Screen Reflection / Doodle -->
+    <path d="M -5,-12 C -5,-16 0,-16 0,-12 M 4,-10 C 8,-10 8,-4 4,-4" fill="none" stroke="#3B897E" stroke-width="2.5" stroke-linecap="round" />
+    <!-- Home Button -->
+    <circle cx="0" cy="41" r="4.5" fill="#1E3542" />
+  </g>
+
+  <!-- Bee Arms / Hands Holding Phone -->
+  <!-- Left Arm Wrapping Around -->
+  <path d="M 212,272 C 212,294 242,304 268,298 C 276,296 276,284 266,285 C 246,288 228,282 226,268" fill="#FFCA3A" stroke="#1E3542" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Right Hand Gripping Side of Phone -->
+  <ellipse cx="323" cy="306" rx="8" ry="10" transform="rotate(14 323 306)" fill="#FFCA3A" stroke="#1E3542" stroke-width="5.5" />
+</svg>
+

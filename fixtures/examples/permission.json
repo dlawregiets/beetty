@@ -1,0 +1,26 @@
+{
+  "source": "opencode",
+  "schemaVersion": 1,
+  "id": "evt_01j9x3k8m5",
+  "timestamp": "2026-11-09T09:33:00.000Z",
+  "event": "permission.asked",
+  "kind": "permission",
+  "title": "opencode-mqtt-notify: needs permission",
+  "body": "Run rm -rf node_modules? — bash: rm -rf node_modules",
+  "project": "opencode-mqtt-notify",
+  "directory": "/home/you/code/opencode-mqtt-notify",
+  "sessionID": "ses_01j9x3k8m2",
+  "sessionTitle": "Refactor auth",
+  "agent": "build",
+  "model": "anthropic/claude-sonnet-5-5",
+  "detail": {
+    "action": "bash",
+    "resources": ["rm -rf node_modules"],
+    "message": "Run rm -rf node_modules?",
+    "source": {
+      "type": "tool",
+      "id": "tool_01j9x3k8m5",
+      "messageID": "msg_01j9x3k8m5"
+    }
+  }
+}

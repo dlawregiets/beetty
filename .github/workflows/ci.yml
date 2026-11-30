@@ -1,0 +1,78 @@
+name: CI
+
+# Mirrors `make ci` on a hosted runner: the same scripts, so a green workflow and
+# a green local build mean the same thing.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Checks, web and APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # compileSdk 37 and the NDK version pinned in flutter.gradle must be
+      # present; the licences are accepted here so Gradle does not stop to ask.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;36.1.0 ndk;28.2.13676358'
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tui/go.mod
+          cache-dependency-path: tui/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: flutter_app/.fvmrc
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      - name: Local CI (scripts/ci.sh --full)
+        run: scripts/ci.sh --full
+
+  macos:
+    name: macOS app
+    # macOS cannot be built on a Linux runner and is the slowest job, so it only
+    # runs on main and on manual dispatches, not on every pull request.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: flutter_app/.fvmrc
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      - name: Build macOS app
+        run: scripts/mac-flutter-build.sh --dmg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-dmg
+          path: flutter_app/build/macos/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7
