@@ -33,9 +33,11 @@ jobs:
 
       # compileSdk 37 and the NDK version pinned in flutter.gradle must be
       # present; the licences are accepted here so Gradle does not stop to ask.
+      # API 37 platforms are versioned (`android-37.1`); there is no
+      # `platforms;android-37` package, and asking for one fails the step.
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;36.1.0 ndk;28.2.13676358'
+          packages: 'platform-tools platforms;android-37.1 build-tools;36.1.0 ndk;28.2.13676358'
 
       - uses: actions/setup-go@v7
         with:
