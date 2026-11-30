@@ -64,6 +64,12 @@ Town-Crier of Dalkeith, Scotland.
 - Web build with browser local storage, drift WASM storage, and browser
   notifications.
 
+## Screenshots
+
+<img width="1280" height="716" alt="Beetty web main screen" src="https://github.com/user-attachments/assets/c013e7b5-8920-4454-8444-c09baa395cb1" />
+
+<img width="1280" height="716" alt="Beetty web config" src="https://github.com/user-attachments/assets/9fab1bc3-fe3e-4c3d-8742-a23db534ec06" />
+
 ## Project layout
 
 ```
