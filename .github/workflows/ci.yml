@@ -1,7 +1,9 @@
 name: CI
 
 # Mirrors `make ci` on a hosted runner: the same scripts, so a green workflow and
-# a green local build mean the same thing.
+# a green local build mean the same thing. The `tui` job is the exception: it adds
+# the Go lint and vulnerability scans, which need tooling `scripts/ci.sh` does not
+# install.
 
 on:
   push:
@@ -49,6 +51,45 @@ jobs:
 
       - name: Local CI (scripts/ci.sh --full)
         run: scripts/ci.sh --full
+
+  tui:
+    name: Go TUI (tui/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tui/go.mod
+          cache-dependency-path: tui/go.sum
+
+      - name: go fmt
+        working-directory: tui
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed on:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        working-directory: tui
+        run: go vet ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          working-directory: tui
+
+      - name: govulncheck
+        working-directory: tui
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: go test
+        working-directory: tui
+        run: go test ./...
 
   macos:
     name: macOS app
