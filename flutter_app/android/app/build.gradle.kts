@@ -24,6 +24,10 @@ val packageAllAbis = providers.gradleProperty("beettyAllAbis").isPresent
 android {
     namespace = "com.dlawregiets.beetty"
     compileSdk = 37
+    // API 37 ships only as versioned platforms (android-37.0/37.1/37.2):
+    // without the minor, AGP looks for the android-37 target, which no
+    // published package provides.
+    compileSdkMinor = 1
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
