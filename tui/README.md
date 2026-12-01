@@ -104,8 +104,11 @@ before it is saved. In the topic editor
 blank) must be concrete (no `+` or `#`) and match the filter, so a wildcard
 filter such as `opencode/#` needs a publish topic like `opencode/tui`.
 
-Brokers must be reachable over TCP (`mqtt://` or `mqtts://`); the browser-only
-`ws://` scheme is rejected with an explanatory error naming the broker.
+Brokers can be reached over TCP (`mqtt://`, `mqtts://`) or over WebSockets
+(`ws://`, `wss://`) — the same schemes the graphical clients accept, so a
+config copied from the web client works as it is. Default ports follow the
+scheme: 1883, 8883, 80 and 443. The URL's path is kept for brokers that serve
+MQTT on a sub-path (for example `ws://broker.local:9001/mqtt`).
 
 `tui/config.json` is gitignored because it holds broker credentials. Copy it from
 the graphical client rather than committing it.

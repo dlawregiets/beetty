@@ -31,12 +31,14 @@ Town-Crier of Dalkeith, Scotland.
 
 ## Features
 
-- One MQTT broker, MQTT 3.1.1 over `mqtt://` / `mqtts://` on native and
-  `ws://` / `wss://` in the browser.
+- One MQTT broker, MQTT 3.1.1 over `mqtt://` / `mqtts://` or `ws://` /
+  `wss://`. Browsers can only use WebSockets; the native and terminal
+  clients support all four schemes.
 - Exact topics and wildcards (`+`, `#`), per-topic QoS.
 - Every payload is parsed as JSON; JSON messages can use per-topic title/body
   templates with filters, and non-JSON payloads are shown as-is.
-- Persistent feed with configurable retention.
+- Persistent feed with configurable retention (Flutter clients; the TUI keeps
+  the feed in memory).
 - Dismiss from the feed or from the notification action; redelivery is suppressed.
   Dismissing (including **Dismiss all**) can be undone from the snackbar.
 - Filter the feed by text or by topic, with day separators from Today back.
@@ -582,7 +584,8 @@ permission prompt, and boot restart.
   first message tone can be silent on a freshly loaded web page.
 - The broker password is in app-private plaintext config, not Keychain/Keystore.
 - Only one broker and one instance at a time.
-- No custom CA/client-certificate UI; `mqtts://` uses the system trust store.
+- No custom CA/client-certificate UI; `mqtts://` and `wss://` use the system
+  trust store.
 - iOS is out of scope.
 - Web notifications require the tab to stay open; the browser version has no
   background service, share target, or foreground notification.

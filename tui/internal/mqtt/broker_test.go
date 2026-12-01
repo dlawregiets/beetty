@@ -13,6 +13,10 @@ func TestParseBroker(t *testing.T) {
 		{"mqtts://example.com", "ssl://example.com:8883", true},
 		{"mqtts://example.com:9001", "ssl://example.com:9001", true},
 		{"tcp://10.0.0.5", "tcp://10.0.0.5:1883", false},
+		{"ws://example.com", "ws://example.com:80", false},
+		{"ws://example.com:9001/mqtt", "ws://example.com:9001/mqtt", false},
+		{"wss://example.com/mqtt", "wss://example.com:443/mqtt", true},
+		{"wss://example.com:8081/mqtt?x=1", "wss://example.com:8081/mqtt?x=1", true},
 	}
 	for _, c := range cases {
 		got, err := ParseBroker(c.raw)
@@ -29,9 +33,9 @@ func TestParseBroker(t *testing.T) {
 func TestParseBrokerRejects(t *testing.T) {
 	for _, raw := range []string{
 		"",
-		"ws://example.com:9001/mqtt",
-		"wss://example.com/mqtt",
 		"http://example.com",
+		"ws://",
+		"ws://example.com:notaport",
 		"mqtt://",
 		"mqtt://example.com:notaport",
 	} {

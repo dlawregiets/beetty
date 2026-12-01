@@ -123,8 +123,8 @@ func TestManagerApplyReportsTheFailingBroker(t *testing.T) {
 	manager := mqtt.NewManager(nil, nil)
 	defer manager.Close()
 	err := manager.Apply(config.Config{
-		Brokers: []config.Broker{{ID: "ws", Name: "Web", URL: "ws://h:8080"}},
-		Topics:  []config.Topic{{ID: "t", Broker: "ws", Filter: "x"}},
+		Brokers: []config.Broker{{ID: "bad", Name: "Web", URL: "ftp://h:8080"}},
+		Topics:  []config.Topic{{ID: "t", Broker: "bad", Filter: "x"}},
 	})
 	if err == nil || !strings.HasPrefix(err.Error(), "Broker 1 (Web): ") {
 		t.Errorf("Apply error = %v, want a Broker 1 (Web) prefix", err)

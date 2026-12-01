@@ -6,10 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-
-	"github.com/dlawregiets/beetty/tui/internal/config"
 )
 
 func luminance(color lipgloss.Color) float64 {
@@ -107,22 +104,6 @@ func TestPanelAndBarStylesCarryTheirBackground(t *testing.T) {
 		if got := style.GetBackground(); got != palette.Bar {
 			t.Errorf("bar %s background = %v, want %v", name, got, palette.Bar)
 		}
-	}
-}
-
-func TestSetupKeepsTheConfigThemeField(t *testing.T) {
-	// The TUI has one palette, but the field round-trips so saving from the
-	// setup screen does not drop it from config.json.
-	cfg := config.Default()
-	cfg.Theme = "gruvbox"
-	m, applied := setupModel(t, cfg)
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
-	m = next.(Model)
-	if m.setup {
-		t.Fatalf("setup did not save: %v", m.setupErr)
-	}
-	if applied.Theme != "gruvbox" {
-		t.Errorf("saved theme = %q, want gruvbox", applied.Theme)
 	}
 }
 

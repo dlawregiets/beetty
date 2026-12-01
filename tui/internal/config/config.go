@@ -90,7 +90,6 @@ type Notifications struct {
 // version-1 top-level "broker" object is read only to migrate it; see Parse.
 type Config struct {
 	Version       int           `json:"version"`
-	Theme         string        `json:"theme"`
 	ClientID      string        `json:"clientId"`
 	Brokers       []Broker      `json:"brokers"`
 	Topics        []Topic       `json:"topics"`
@@ -163,9 +162,6 @@ func applyDefaults(c *Config) {
 	if c.Version < CurrentVersion {
 		c.Version = CurrentVersion
 	}
-	if strings.TrimSpace(c.Theme) == "" {
-		c.Theme = "beetty"
-	}
 	for i := range c.Brokers {
 		applyBrokerDefaults(&c.Brokers[i])
 	}
@@ -197,7 +193,6 @@ func applyDefaults(c *Config) {
 func Default() Config {
 	c := Config{
 		Version: CurrentVersion,
-		Theme:   "beetty",
 		Brokers: []Broker{{ID: DefaultBrokerID, Name: DefaultBrokerName, URL: defaultBrokerURL, KeepAliveSecs: 60}},
 		Topics: []Topic{{
 			ID:               "beetty",

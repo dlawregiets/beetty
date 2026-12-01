@@ -181,10 +181,9 @@ func TestSaveRoundTripCreatesDirectories(t *testing.T) {
 	}
 }
 
-func TestThemeDefaultsAndOverrides(t *testing.T) {
-	if got := Default().Theme; got != "beetty" {
-		t.Errorf("default theme = %q", got)
-	}
+func TestUnknownThemeKeyIsKeptOnSave(t *testing.T) {
+	// The TUI does not read "theme"; the graphical clients write it, so a save
+	// must not drop it.
 	path := filepath.Join(t.TempDir(), "config.json")
 	body := `{"theme":"dracula","broker":{"url":"mqtt://localhost:1883"},"topics":[{"id":"a","filter":"x/#"}]}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -194,18 +193,15 @@ func TestThemeDefaultsAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Theme != "dracula" {
-		t.Errorf("loaded theme = %q", cfg.Theme)
-	}
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}
-	reloaded, err := Load(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.Theme != "dracula" {
-		t.Errorf("saved theme = %q", reloaded.Theme)
+	if !strings.Contains(string(raw), `"theme": "dracula"`) {
+		t.Errorf("theme dropped on save:\n%s", raw)
 	}
 }
 
