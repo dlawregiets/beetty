@@ -1,13 +1,21 @@
 name: Release
 
-# Tag a commit whose pubspec version matches the tag (v1.8.3 for
-# `version: 1.8.3+76`) and this builds every client, then publishes the assets
-# on a GitHub release. The APK is signed with the release keystore when the
-# ANDROID_* secrets are set, and with the debug key otherwise.
+# The TUI and the Flutter app ship on their own tags:
+#
+#   tui/v1.8.3            -> cross-compiled `beetty` binaries
+#   flutter_app/v1.8.3+77 -> APK, web bundle and macOS DMG
+#
+# The Flutter tag carries the build number, because the tag alone decides the
+# version: `flutter_app/pubspec.yaml` is rewritten to it before building, so a
+# release never needs a pubspec bump first. A name may carry a prerelease
+# suffix (`flutter_app/v1.9.0-rc1+78`), which marks the release a prerelease.
+#
+# The APK is signed with the release keystore when the ANDROID_* secrets are
+# set, and with the debug key otherwise.
 
 on:
   push:
-    tags: ['v*']
+    tags: ['tui/v*', 'flutter_app/v*']
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,33 +30,50 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      app: ${{ steps.version.outputs.app }}
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.version.outputs.build }}
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Read the version and check it against the tag
+      - name: Read the version from the tag
         id: version
         run: |
           set -euo pipefail
-          raw="$(sed -n 's/^version:[[:space:]]*//p' flutter_app/pubspec.yaml | head -n1)"
-          version="${raw%%+*}"
-          build="${raw##*+}"
-          tag="${GITHUB_REF_NAME#v}"
-          if [ -z "$version" ] || [ -z "$build" ]; then
-            echo "::error::could not read the version from flutter_app/pubspec.yaml"
-            exit 1
-          fi
-          if [ "$tag" != "$version" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match pubspec version ${raw}"
-            exit 1
-          fi
+          ref="${GITHUB_REF_NAME}"
+          # x.y.z, optionally with a prerelease suffix: 1.9.0-rc1.
+          name_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+          case "$ref" in
+            tui/v*)
+              app=tui
+              version="${ref#tui/v}"
+              if [[ ! "$version" =~ $name_re ]]; then
+                echo "::error::tag ${ref} must look like tui/v1.8.3"
+                exit 1
+              fi
+              build=""
+              ;;
+            flutter_app/v*)
+              app=flutter
+              raw="${ref#flutter_app/v}"
+              version="${raw%%+*}"
+              build="${raw##*+}"
+              if [[ ! "$version" =~ $name_re ]] || [[ ! "$build" =~ ^[0-9]+$ ]]; then
+                echo "::error::tag ${ref} must look like flutter_app/v1.8.3+77"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::unexpected tag ${ref}"
+              exit 1
+              ;;
+          esac
+          echo "app=${app}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "build=${build}" >> "$GITHUB_OUTPUT"
 
   apk:
     name: Android APK
     needs: meta
+    if: needs.meta.outputs.app == 'flutter'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -76,6 +101,16 @@ jobs:
           channel: stable
           cache: true
           pub-cache: true
+
+      # The tag is the version, not pubspec.yaml: `flutter build macos` has no
+      # --build-name/--build-number, so rewriting pubspec is the one way that
+      # gives every target the same version.
+      - name: Stamp the tag version into pubspec
+        run: |
+          set -euo pipefail
+          sed -i "s/^version:.*/version: ${{ needs.meta.outputs.version }}+${{ needs.meta.outputs.build }}/" \
+            flutter_app/pubspec.yaml
+          grep '^version:' flutter_app/pubspec.yaml
 
       # flutter_app/android/app/build.gradle.kts reads this file and signs with
       # it when present; without it the release build uses the debug key.
@@ -113,6 +148,7 @@ jobs:
   web:
     name: Web bundle
     needs: meta
+    if: needs.meta.outputs.app == 'flutter'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -124,6 +160,13 @@ jobs:
           channel: stable
           cache: true
           pub-cache: true
+
+      - name: Stamp the tag version into pubspec
+        run: |
+          set -euo pipefail
+          sed -i "s/^version:.*/version: ${{ needs.meta.outputs.version }}+${{ needs.meta.outputs.build }}/" \
+            flutter_app/pubspec.yaml
+          grep '^version:' flutter_app/pubspec.yaml
 
       - name: Build the web bundle
         run: |
@@ -142,6 +185,7 @@ jobs:
   macos:
     name: macOS app
     needs: meta
+    if: needs.meta.outputs.app == 'flutter'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -153,6 +197,13 @@ jobs:
           channel: stable
           cache: true
           pub-cache: true
+
+      - name: Stamp the tag version into pubspec
+        run: |
+          set -euo pipefail
+          sed -i '' "s/^version:.*/version: ${{ needs.meta.outputs.version }}+${{ needs.meta.outputs.build }}/" \
+            flutter_app/pubspec.yaml
+          grep '^version:' flutter_app/pubspec.yaml
 
       - name: Build the DMG
         run: |
@@ -170,6 +221,7 @@ jobs:
   tui:
     name: Terminal client
     needs: meta
+    if: needs.meta.outputs.app == 'tui'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -207,9 +259,18 @@ jobs:
   release:
     name: Publish
     needs: [meta, apk, web, macos, tui]
+    # Only one half of the jobs runs per tag, so the skipped needs must not
+    # skip this job; the first step fails it when a build that did run failed.
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Fail when a build failed
+        if: needs.meta.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::a build job failed, nothing is published"
+          exit 1
+
       - uses: actions/download-artifact@v8
         with:
           pattern: dist-*
@@ -223,22 +284,35 @@ jobs:
           sha256sum ./* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Release notes
+        env:
+          APP: ${{ needs.meta.outputs.app }}
+          SIGNED: ${{ needs.apk.outputs.signed }}
+        run: |
+          set -euo pipefail
+          if [ "$APP" = tui ]; then
+            cat > body.md <<'EOF'
+          **Terminal** — single Go binaries per OS/arch; see
+          `CONTRIBUTING.md` to build from source instead.
+          EOF
+          else
+            cat > body.md <<EOF
+          **Android** — \`arm64\` only, like the local release build.
+          $([ "$SIGNED" = true ] && echo 'Signed with the release key.' || echo 'Signed with the debug key: fine for sideloading, but it cannot be updated over a Play/release-key install.')
+
+          **macOS** — ad-hoc signed and not notarized, so Gatekeeper blocks it.
+          Right-click the app → Open, or run
+          \`xattr -dr com.apple.quarantine /Applications/Beetty.app\`.
+
+          **Web** — static bundle; serve it over HTTPS. Browsers cannot open
+          raw MQTT TCP, so the broker needs a \`ws://\`/\`wss://\` listener.
+          EOF
+          fi
+
       - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
+          body_path: body.md
           fail_on_unmatched_files: true
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          body: |
-            **Android** — `arm64` only, like the local release build.
-            ${{ needs.apk.outputs.signed == 'true' && 'Signed with the release key.' || 'Signed with the debug key: fine for sideloading, but it cannot be updated over a Play/release-key install.' }}
-
-            **macOS** — ad-hoc signed and not notarized, so Gatekeeper blocks it.
-            Right-click the app → Open, or run
-            `xattr -dr com.apple.quarantine /Applications/Beetty.app`.
-
-            **Web** — static bundle; serve it over HTTPS. Browsers cannot open
-            raw MQTT TCP, so the broker needs a `ws://`/`wss://` listener.
-
-            **Terminal** — single Go binaries per OS/arch; see
-            `CONTRIBUTING.md` to build from source instead.

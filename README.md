@@ -512,17 +512,29 @@ on every pull request and on `main`, plus the macOS app build on `main`.
 
 ### Release
 
+The TUI and the Flutter app release separately: the tag names the directory that
+ships, and its version. The Flutter tag carries the build number, so the tag
+alone is the version: `flutter_app/pubspec.yaml` is overwritten in CI while
+building, and you do not bump it for a release.
+
 ```bash
-make bump-patch           # version in pubspec.yaml, checks, builds
-# commit the bump, then tag the same version without the build number:
-git tag v1.6.13 && git push origin main v1.6.13
+git tag tui/v1.8.3                 # beetty binaries for Linux/macOS/Windows
+git tag flutter_app/v1.8.3+77      # APK, web bundle, macOS DMG
+git push origin tui/v1.8.3         # push the one you want to release
 ```
 
-Pushing a `v*` tag runs
-[`.github/workflows/release.yml`](.github/workflows/release.yml), which fails
-unless the tag matches the pubspec version and then publishes one GitHub
-release with the arm64 APK, the web bundle, the macOS DMG, `beetty` binaries
-for Linux/macOS/Windows in amd64 and arm64, and `SHA256SUMS.txt`.
+The build number in the Flutter tag is the Android `versionCode` and must go up
+with every release: `sed -n 's/^version:.*+//p' flutter_app/pubspec.yaml` shows
+the last one used. Add a prerelease suffix to either tag (`flutter_app/v1.9.0-rc1+78`)
+to publish it as a prerelease.
+
+Either tag runs
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which only
+builds that half of the project and publishes one GitHub release with the
+matching assets plus `SHA256SUMS.txt`: the arm64 APK, the web bundle and the
+macOS DMG for `flutter_app/`, the `beetty` binaries for `tui/`. CI rejects a tag
+whose version does not look like `x.y.z` (or `x.y.z-rc1`) plus a build number
+for the Flutter tag.
 
 The APK is signed with the debug key unless the `KEYSTORE_BASE64`,
 `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` repository secrets hold a
