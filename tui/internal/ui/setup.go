@@ -566,7 +566,8 @@ func (m Model) applySetup() (tea.Model, tea.Cmd) {
 
 	m.cfg = next
 	m.topics = next.Topics
-	m.conns = nil // every broker reconnects
+	m.topicView = "" // a renamed or removed topic must not hide the feed
+	m.conns = nil    // every broker reconnects
 	m.setup = false
 	m.configured = true
 	m.setupErr = ""

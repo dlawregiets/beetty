@@ -394,3 +394,205 @@ func TestPayloadPanelOnlyWhenTopicOptsIn(t *testing.T) {
 		t.Error("p should reveal the raw payload when the topic opts in")
 	}
 }
+
+func TestTabCyclesTopicViews(t *testing.T) {
+	m := newTestModel(t)
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "one"), At: m.Now()})
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "opencode/finished", Payload: envPayload("b", "two"), At: m.Now()})
+
+	tab := tea.KeyMsg{Type: tea.KeyTab}
+	backTab := tea.KeyMsg{Type: tea.KeyShiftTab}
+
+	m = mustUpdate(t, m, tab)
+	if m.topicView != "Shared links" || len(m.visible()) != 1 {
+		t.Fatalf("first tab = %q with %d messages", m.topicView, len(m.visible()))
+	}
+	m = mustUpdate(t, m, tab)
+	if m.topicView != "Ops" || len(m.visible()) != 1 {
+		t.Fatalf("second tab = %q with %d messages", m.topicView, len(m.visible()))
+	}
+	view := plain(m.View())
+	// The topic bar sits above the list, with the viewed chip highlighted.
+	if !strings.Contains(view, "All") || !strings.Contains(view, "Ops") {
+		t.Errorf("topic bar should list every view:\n%s", view)
+	}
+	if strings.Index(view, "All") > strings.Index(view, "TODAY") {
+		t.Errorf("topic bar should be above the message list:\n%s", view)
+	}
+	m = mustUpdate(t, m, tab)
+	if m.topicView != "" || len(m.visible()) != 2 {
+		t.Fatalf("third tab should show all topics, got %q with %d", m.topicView, len(m.visible()))
+	}
+	m = mustUpdate(t, m, backTab)
+	if m.topicView != "Ops" {
+		t.Errorf("shift+tab should step back, got %q", m.topicView)
+	}
+}
+
+func TestDismissAllInTopicViewKeepsOtherTopics(t *testing.T) {
+	m := newTestModel(t)
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "one"), At: m.Now()})
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "opencode/finished", Payload: envPayload("b", "two"), At: m.Now()})
+
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, key("D"))
+	if len(m.visible()) != 0 {
+		t.Fatalf("D should dismiss the viewed topic, %d left", len(m.visible()))
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	// Back at "all topics": the other topic's message is still there.
+	if m.topicView != "Ops" {
+		t.Fatalf("topic view = %q", m.topicView)
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if len(m.visible()) != 1 {
+		t.Fatalf("other topic should survive, %d messages", len(m.visible()))
+	}
+}
+
+func TestTopicBarShowsWithEmptyViewAndSingleTopic(t *testing.T) {
+	m := newTestModel(t)
+	// Nothing received yet: the bar still names the topics.
+	view := plain(m.View())
+	if !strings.Contains(view, "All") || !strings.Contains(view, "Shared links") || !strings.Contains(view, "Ops") {
+		t.Errorf("topic bar should always be visible:\n%s", view)
+	}
+
+	// A viewed topic with no messages keeps the bar too.
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "one"), At: m.Now()})
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if m.topicView != "Ops" {
+		t.Fatalf("topic view = %q", m.topicView)
+	}
+	view = plain(m.View())
+	if !strings.Contains(view, "No messages in Ops") || !strings.Contains(view, "Shared links") {
+		t.Errorf("empty view should keep the topic bar:\n%s", view)
+	}
+
+	// One topic is enough to show the bar.
+	single := New(config.Config{Topics: []config.Topic{{ID: "ops", Name: "Ops", Filter: "opencode/#"}}}, nil)
+	single.Now = time.Now
+	single = mustUpdate(t, single, tea.WindowSizeMsg{Width: 100, Height: 30})
+	if !strings.Contains(plain(single.View()), "Ops") {
+		t.Errorf("single topic should still show the bar:\n%s", plain(single.View()))
+	}
+}
+
+func TestReadIndicatorFollowsOpening(t *testing.T) {
+	m := newTestModel(t)
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "one"), At: m.Now()})
+
+	// A new message is unread, even with the wide layout's preview pane.
+	if message, _ := m.Selected(); message.Read {
+		t.Fatal("previewing should not mark a message read")
+	}
+	if !strings.Contains(plain(m.View()), "● Shared links") {
+		t.Errorf("unread row should have a filled circle:\n%s", plain(m.View()))
+	}
+
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if message, _ := m.Selected(); !message.Read {
+		t.Fatal("opening should mark the message read")
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	view := plain(m.View())
+	if !strings.Contains(view, "○ Shared links") {
+		t.Errorf("read row should have a hollow circle:\n%s", view)
+	}
+	if strings.Contains(view, "● Shared links") {
+		t.Errorf("read row kept the filled circle:\n%s", view)
+	}
+
+	// A newly arrived message stays unread until it is opened, and opening it
+	// leaves the earlier one as it was.
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "opencode/finished", Payload: envPayload("b", "two"), At: m.Now().Add(time.Second)})
+	read := 0
+	for _, message := range m.visible() {
+		if message.Read {
+			read++
+		}
+	}
+	if read != 1 {
+		t.Errorf("read messages before opening = %d, want 1", read)
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	read = 0
+	for _, message := range m.visible() {
+		if message.Read {
+			read++
+		}
+	}
+	if read != 2 {
+		t.Errorf("read messages after opening = %d, want 2", read)
+	}
+}
+
+func TestTopicBarMarksTopicsWithUnreadMessages(t *testing.T) {
+	m := newTestModel(t)
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "one"), At: m.Now()})
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "opencode/finished", Payload: envPayload("b", "two"), At: m.Now().Add(time.Second)})
+
+	// Viewing one topic: the other one is flagged while it has unread messages.
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if m.topicView != "Shared links" {
+		t.Fatalf("topic view = %q", m.topicView)
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	view := plain(m.View())
+	if !strings.Contains(view, "• Ops") {
+		t.Errorf("unread topic should be flagged:\n%s", view)
+	}
+	if strings.Contains(view, "• Shared links") {
+		t.Errorf("the viewed topic should not be flagged:\n%s", view)
+	}
+
+	// Opening the messages clears the flag.
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if view := plain(m.View()); strings.Contains(view, "•") {
+		t.Errorf("flags should clear once every message is read:\n%s", view)
+	}
+
+	// A dismissal does not leave a dangling flag.
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("c", "three"), At: m.Now().Add(2 * time.Second)})
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if view := plain(m.View()); !strings.Contains(view, "• Shared links") {
+		t.Errorf("new message should flag its topic:\n%s", view)
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, key("D"))
+	if view := plain(m.View()); strings.Contains(view, "•") {
+		t.Errorf("dismissed messages should not keep the flag:\n%s", view)
+	}
+}
+
+func TestMovingFocusMarksTheLeftMessageRead(t *testing.T) {
+	m := newTestModel(t)
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "one"), At: m.Now()})
+	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("b", "two"), At: m.Now().Add(time.Second)})
+
+	if got := m.visible(); got[0].Read || got[1].Read {
+		t.Fatal("navigating nowhere should leave both unread")
+	}
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	if got := m.visible(); !got[0].Read || got[1].Read {
+		t.Errorf("the message focus left should be read: %v %v", got[0].Read, got[1].Read)
+	}
+
+	// At the end of the list the cursor cannot move, so nothing is read.
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	if got := m.visible(); got[1].Read {
+		t.Error("a key that does not move focus should not mark anything read")
+	}
+
+	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyUp})
+	if got := m.visible(); !got[1].Read || !got[0].Read {
+		t.Errorf("moving back up should read the second message: %v %v", got[0].Read, got[1].Read)
+	}
+	if view := plain(m.View()); strings.Contains(view, "● Shared links") {
+		t.Errorf("both rows should be hollow now:\n%s", view)
+	}
+}

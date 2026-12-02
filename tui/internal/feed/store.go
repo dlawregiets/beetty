@@ -96,6 +96,28 @@ func (s *Store) Find(id string) (Message, bool) {
 	return Message{}, false
 }
 
+// MarkRead flags a message as read and reports whether it changed.
+func (s *Store) MarkRead(id string) bool {
+	for i := range s.messages {
+		if s.messages[i].ID != id || s.messages[i].Read {
+			continue
+		}
+		s.messages[i].Read = true
+		return true
+	}
+	return false
+}
+
+// UnreadIn reports whether a topic label still has unread visible messages.
+func (s *Store) UnreadIn(topic string) bool {
+	for _, message := range s.messages {
+		if !message.Dismissed && !message.Read && message.TopicLabel == topic {
+			return true
+		}
+	}
+	return false
+}
+
 // Dismiss hides a message and reports whether it changed.
 func (s *Store) Dismiss(id string) bool {
 	for i := range s.messages {
@@ -118,14 +140,16 @@ func (s *Store) Restore(id string) bool {
 	return false
 }
 
-// DismissAll hides every visible message and returns the ids it hid.
-func (s *Store) DismissAll() []string {
+// DismissAll hides every visible message of a topic label (empty: all topics)
+// and returns the ids it hid.
+func (s *Store) DismissAll(topic string) []string {
 	var ids []string
 	for i := range s.messages {
-		if !s.messages[i].Dismissed {
-			s.messages[i].Dismissed = true
-			ids = append(ids, s.messages[i].ID)
+		if s.messages[i].Dismissed || (topic != "" && s.messages[i].TopicLabel != topic) {
+			continue
 		}
+		s.messages[i].Dismissed = true
+		ids = append(ids, s.messages[i].ID)
 	}
 	return ids
 }

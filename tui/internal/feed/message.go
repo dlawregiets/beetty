@@ -68,6 +68,7 @@ type Message struct {
 	Retained    bool
 	Own         bool
 	Dismissed   bool
+	Read        bool
 	ShowPayload bool
 }
 

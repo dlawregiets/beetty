@@ -67,10 +67,12 @@ type Model struct {
 	// connecting. It is replaced, never mutated, so model copies stay apart.
 	conns map[string]connState
 
-	cursor      int
-	detail      bool
-	filter      string
-	filtering   bool
+	cursor    int
+	detail    bool
+	filter    string
+	filtering bool
+	// topicView narrows the feed to one topic label; empty shows every topic.
+	topicView   string
 	showPayload bool
 	help        bool
 
@@ -326,11 +328,18 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.move(1)
 	case "g", "home":
+		m.markReadAt(m.cursor)
 		m.cursor = 0
 	case "G", "end":
+		m.markReadAt(m.cursor)
 		m.cursor = len(m.visible()) - 1
 	case "enter", "right", "l":
 		m.detail = true
+		// Opening a message is what marks it read; the wide layout's preview
+		// pane does not, so a new arrival keeps its filled circle.
+		if message, ok := m.Selected(); ok {
+			m.store.MarkRead(message.ID)
+		}
 	case "esc", "left", "h":
 		if m.detail {
 			m.detail = false
@@ -345,8 +354,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if cmd := m.dismissSelected(); cmd != nil {
 			return m, cmd
 		}
+	case "tab":
+		m.cycleTopic(1)
+	case "shift+tab":
+		m.cycleTopic(-1)
 	case "D":
-		m.undoIDs = m.store.DismissAll()
+		m.undoIDs = m.store.DismissAll(m.topicView)
 		m.undoLabel = plural(len(m.undoIDs), "message", "messages") + " dismissed"
 		m.cursor = 0
 		m.detail = false
@@ -373,12 +386,48 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// cycleTopic moves the feed's topic view through all topics, then each
+// configured topic in order.
+func (m *Model) cycleTopic(delta int) {
+	views := m.topicViews()
+	index := 0
+	for i, view := range views {
+		if view == m.topicView {
+			index = i
+		}
+	}
+	index = (index + delta + len(views)) % len(views)
+	m.topicView = views[index]
+	m.cursor = 0
+}
+
+// topicViews is the feed's topic filter order: all topics, then each
+// configured topic label once, in config order.
+func (m Model) topicViews() []string {
+	views := []string{""}
+	for _, topic := range m.topics {
+		label := topic.DisplayName()
+		if label == "" {
+			continue
+		}
+		seen := false
+		for _, view := range views {
+			seen = seen || view == label
+		}
+		if !seen {
+			views = append(views, label)
+		}
+	}
+	return views
+}
+
 func (m *Model) move(delta int) {
 	visible := m.visible()
 	if len(visible) == 0 {
 		m.cursor = 0
 		return
 	}
+	before := m.cursor
 	m.cursor += delta
 	if m.cursor < 0 {
 		m.cursor = 0
@@ -386,10 +435,22 @@ func (m *Model) move(delta int) {
 	if m.cursor >= len(visible) {
 		m.cursor = len(visible) - 1
 	}
+	if m.cursor != before {
+		// Moving off a message counts as reading it.
+		m.markReadAt(before)
+	}
+}
+
+// markReadAt flags the visible message at an index as read.
+func (m *Model) markReadAt(index int) {
+	visible := m.visible()
+	if index >= 0 && index < len(visible) {
+		m.store.MarkRead(visible[index].ID)
+	}
 }
 
 func (m Model) visible() []feed.Message {
-	return m.store.Filter(m.filter, "")
+	return m.store.Filter(m.filter, m.topicView)
 }
 
 // Selected returns the message under the cursor.
@@ -507,7 +568,7 @@ func (m Model) renderHeader(width int) string {
 	}
 	left += sep +
 		st.muted.Render(plural(len(m.topics), "topic", "topics")) + sep +
-		st.muted.Render(plural(len(m.store.Visible()), "message", "messages"))
+		st.muted.Render(plural(len(m.visible()), "message", "messages"))
 	if m.filter != "" {
 		left += sep + st.muted.Render("filter ") + lipgloss.NewStyle().Foreground(palette.Yellow).Render(m.filter)
 	}
@@ -544,8 +605,14 @@ func (m Model) renderBody(width, height int) string {
 
 func (m Model) renderPanes(width, height int) string {
 	if len(m.visible()) == 0 {
-		// Nothing to list or open: one dialog across the whole screen.
-		return lipgloss.Place(width, max(12, height), lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
+		bar := m.renderTopicBar(width)
+		if bar == "" {
+			// Nothing to list or open: one dialog across the whole screen.
+			return lipgloss.Place(width, max(12, height), lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
+		}
+		// Keep the topic bar, so an empty view can still be switched away from.
+		room := max(8, height-lipgloss.Height(bar)-2)
+		return bar + "\n\n" + lipgloss.Place(width, room, lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
 	}
 	wide := width >= 100
 	if wide {
@@ -557,7 +624,7 @@ func (m Model) renderPanes(width, height int) string {
 			listWidth = 72
 		}
 		detailWidth := width - listWidth - 3
-		list := lipgloss.NewStyle().Width(listWidth).MaxHeight(height).Render(m.renderList(listWidth))
+		list := lipgloss.NewStyle().Width(listWidth).MaxHeight(height).Render(m.renderListColumn(listWidth, height))
 		separator := lipgloss.NewStyle().Foreground(palette.Subtle).Render(" │ ")
 		detail := lipgloss.NewStyle().Width(detailWidth).MaxHeight(height).Render(m.renderDetail(detailWidth, height))
 		return lipgloss.JoinHorizontal(lipgloss.Top, list, separator, detail)
@@ -565,7 +632,45 @@ func (m Model) renderPanes(width, height int) string {
 	if m.detail {
 		return m.renderDetail(width, height)
 	}
-	return m.renderList(width)
+	return m.renderListColumn(width, height)
+}
+
+// renderListColumn draws the message list under the topic bar.
+func (m Model) renderListColumn(width, height int) string {
+	bar := m.renderTopicBar(width)
+	if bar == "" {
+		return m.renderList(width)
+	}
+	room := max(1, height-lipgloss.Height(bar)-2)
+	return bar + "\n\n" + lipgloss.NewStyle().MaxHeight(room).Render(m.renderList(width))
+}
+
+// renderTopicBar draws the topic chips above the message list: "All" first,
+// then each configured topic, the viewed one highlighted. A topic tab carries
+// a dot while another topic has unread messages. It returns nothing when no
+// topic is configured.
+func (m Model) renderTopicBar(width int) string {
+	views := m.topicViews()
+	if len(views) < 2 {
+		return ""
+	}
+	chips := make([]string, 0, len(views))
+	for _, view := range views {
+		label := view
+		if label == "" {
+			label = "All"
+		}
+		style := st.chip
+		switch {
+		case view == m.topicView:
+			style = st.chipActive
+		case m.store.UnreadIn(view):
+			// Another topic has messages you have not opened yet.
+			label = "• " + label
+		}
+		chips = append(chips, style.Render(label))
+	}
+	return wrapChips(chips, width, " ")
 }
 
 func (m Model) renderList(width int) string {
@@ -608,6 +713,9 @@ func (m Model) renderEmpty(width int) string {
 	if len(m.topics) == 0 {
 		title = "No topics configured"
 		body = "press c to configure brokers and topics"
+	} else if m.topicView != "" {
+		title = "No messages in " + m.topicView
+		body = "tab for another topic"
 	} else if m.filter != "" {
 		title = "No matching messages"
 		body = "press esc to clear the filter"
@@ -648,7 +756,7 @@ func (m Model) renderRow(message feed.Message, selected bool, width int) string 
 	}
 	first := marker + titleText + strings.Repeat(" ", gap) + time
 
-	label := accent.Render("● " + truncate(message.TopicLabel, max(8, width/3)))
+	label := accent.Render(readMark(message.Read) + " " + truncate(message.TopicLabel, max(8, width/3)))
 	second := marker + label
 	if preview != "" {
 		room := width - markerWidth - lipgloss.Width(label) - 4
@@ -662,6 +770,15 @@ func (m Model) renderRow(message feed.Message, selected bool, width int) string 
 		return paintBackground(st.selected.Width(width).Render(card), palette.Card)
 	}
 	return st.card.Width(width).Render(card)
+}
+
+// readMark is the row's read indicator: filled while unread, hollow once the
+// message has been opened.
+func readMark(read bool) string {
+	if read {
+		return "○"
+	}
+	return "●"
 }
 
 // rowText picks a row's title and preview. A message without a title of its
@@ -693,7 +810,7 @@ func (m Model) renderDetail(width, height int) string {
 	paneWidth := max(20, width-5)
 	accent := lipgloss.NewStyle().Foreground(topicColor(message.Topic))
 
-	meta := accent.Render("● " + message.TopicLabel)
+	meta := accent.Render(readMark(message.Read) + " " + message.TopicLabel)
 	if message.Own {
 		meta += "  " + st.muted.Render("· you")
 	}
@@ -738,7 +855,7 @@ func (m Model) renderDetail(width, height int) string {
 // renderFooter draws the status bar: the screen name in a pink segment, the
 // key hints, then the clock and quit key in violet segments.
 func (m Model) renderFooter(width int) string {
-	mode, hint := "FEED", "↑↓ move · enter open · s send · / filter · d dismiss · ? keys"
+	mode, hint := "FEED", "↑↓ move · tab topic · enter open · s send · / filter · d dismiss · ? keys"
 	switch {
 	case m.help:
 		mode, hint = "KEYS", "esc close"
@@ -767,7 +884,7 @@ func (m Model) renderFooter(width int) string {
 	case m.filtering:
 		mode, hint = "FILTER", "enter done · esc clear"
 	case m.detail:
-		mode, hint = "DETAIL", "esc back · d dismiss · p payload"
+		mode, hint = "DETAIL", "esc back · tab topic · d dismiss · p payload"
 	}
 
 	left := st.nuggetHot.Render(mode) + st.barText.Render(" ")

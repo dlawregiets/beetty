@@ -89,6 +89,22 @@ func TestStoreDismissRestoreAndFilter(t *testing.T) {
 		t.Errorf("topic filter = %v", got)
 	}
 
+	if !store.MarkRead("a") {
+		t.Error("markRead should change the message")
+	}
+	if store.MarkRead("a") {
+		t.Error("marking read twice should report no change")
+	}
+	if got, _ := store.Find("a"); !got.Read {
+		t.Error("message should be read")
+	}
+	if store.UnreadIn("Share") {
+		t.Error("a read message should leave no unread flag")
+	}
+	if !store.UnreadIn("Ops") {
+		t.Error("the other topic should still be flagged")
+	}
+
 	if !store.Dismiss("a") {
 		t.Error("dismiss should change the message")
 	}
@@ -105,7 +121,7 @@ func TestStoreDismissRestoreAndFilter(t *testing.T) {
 		t.Error("restored message should be visible")
 	}
 
-	ids := store.DismissAll()
+	ids := store.DismissAll("")
 	if len(ids) != 2 {
 		t.Errorf("dismissAll ids = %v", ids)
 	}
@@ -115,6 +131,13 @@ func TestStoreDismissRestoreAndFilter(t *testing.T) {
 	store.RestoreAll(ids)
 	if len(store.Visible()) != 2 {
 		t.Error("restoreAll should bring everything back")
+	}
+
+	if got := store.DismissAll("Ops"); len(got) != 1 || got[0] != "b" {
+		t.Errorf("topic-scoped dismissAll ids = %v", got)
+	}
+	if visible := store.Visible(); len(visible) != 1 || visible[0].ID != "a" {
+		t.Errorf("topic-scoped dismissAll should keep the other topic, got %v", visible)
 	}
 }
 

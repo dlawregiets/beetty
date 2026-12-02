@@ -131,11 +131,12 @@ the graphical client rather than committing it.
 | Key | Action |
 |---|---|
 | `↑`/`k`, `↓`/`j` | move the selection |
+| `tab` / `shift+tab` | next / previous topic view, starting with all topics |
 | `g` / `G` | jump to newest / oldest |
 | `enter` | open the message |
 | `esc` | back, or clear the filter |
 | `/` | filter by text |
-| `d` / `D` | dismiss one / dismiss all |
+| `d` / `D` | dismiss one / dismiss all in the viewed topic (or everything, seen from all topics) |
 | `u` | undo the last dismissal (prompt clears after 5s) |
 | `p` | toggle the raw payload (topics that opt in) |
 | `c` | open the configuration screen (keys are listed there) |
@@ -145,6 +146,17 @@ the graphical client rather than committing it.
 | `q` | quit |
 
 `?` opens a key reference panel grouped by feed, screens and configuration.
+
+The feed always shows a topic bar above the message list: `All` then each
+configured topic, the viewed one highlighted. `tab` and `shift+tab` move
+between them. `D` dismisses only the viewed topic; from `All` it dismisses
+every message.
+
+The circle before each row's topic is the read marker: filled `●` while unread,
+hollow `○` once the message has been read — opened with `enter`, or left by
+moving the selection with `↑`/`↓` (or `g`/`G`). Previewing it in the wide
+layout's pane does not count as reading. A topic tab gets a `•` while another
+topic still holds unread messages.
 
 Wide terminals (≥100 columns) show the list on the left and the selected
 message on the right — topic, timestamp, title, Markdown-rendered body

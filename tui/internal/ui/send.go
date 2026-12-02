@@ -173,7 +173,7 @@ func (m Model) renderCompose(width int) string {
 		}
 		sections = append(sections,
 			st.panelLabel.Render("TOPIC"),
-			wrapChips(chips, available),
+			wrapChips(chips, available, st.panelText.Render(" ")),
 			st.panelMuted.Render("Publishes to: "+selected.EffectivePublishTopic()+m.viaBroker(selected)),
 			"",
 			st.panelLabel.Render("MESSAGE"),
@@ -203,7 +203,7 @@ func (m Model) viaBroker(topic config.Topic) string {
 }
 
 // wrapChips lays chips out in rows that fit the width, one space apart.
-func wrapChips(chips []string, width int) string {
+func wrapChips(chips []string, width int, gap string) string {
 	var rows []string
 	row := ""
 	for _, chip := range chips {
@@ -214,7 +214,7 @@ func wrapChips(chips []string, width int) string {
 			rows = append(rows, row)
 			row = chip
 		default:
-			row += st.panelText.Render(" ") + chip
+			row += gap + chip
 		}
 	}
 	return strings.Join(append(rows, row), "\n")

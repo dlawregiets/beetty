@@ -18,6 +18,7 @@ func (m Model) renderHelp(width int) string {
 	groups := []helpGroup{
 		{"Feed", [][2]string{
 			{"↑ ↓", "move between messages"},
+			{"tab", "next topic view"},
 			{"enter", "open the message"},
 			{"esc", "back · clear filter"},
 			{"/", "filter messages"},
