@@ -310,23 +310,39 @@ class BeettyChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onSelected,
+    this.unread = false,
   });
 
   final String label;
   final bool selected;
   final ValueChanged<bool>? onSelected;
 
+  /// Draws a small dot before the label: messages arrived here unseen.
+  final bool unread;
+
   @override
   Widget build(BuildContext context) {
+    final textStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: selected ? beettyNugget : beettyChipText,
+      fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+      decoration: selected ? TextDecoration.underline : null,
+      decorationColor: beettyNugget,
+    );
     return ChoiceChip(
-      label: Text(
-        label,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: selected ? beettyNugget : beettyChipText,
-          fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-          decoration: selected ? TextDecoration.underline : null,
-          decorationColor: beettyNugget,
-        ),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (unread) ...[
+            Icon(
+              Icons.circle,
+              size: 6,
+              color: selected ? beettyNugget : beettyPink,
+              semanticLabel: 'Unread',
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(label, style: textStyle),
+        ],
       ),
       selected: selected,
       onSelected: onSelected,

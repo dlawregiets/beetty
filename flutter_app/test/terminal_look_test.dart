@@ -62,7 +62,7 @@ Widget _feed(List<StoredMessage> messages) {
       appVersion: '0.0.0',
       onSelect: (_) {},
       onDismiss: (_) {},
-      onDismissAll: () {},
+      onDismissAll: (_) {},
       onBackFromDetail: () {},
       onSend: () {},
       onSettings: () {},
@@ -102,11 +102,11 @@ void main() {
       expect(title, findsOneWidget);
       expect(tester.widget<Text>(title).style?.fontWeight, FontWeight.bold);
 
-      final second = find.textContaining('● Sensors');
+      final second = find.textContaining('○ Sensors');
       expect(second, findsOneWidget);
       expect(find.textContaining('It is 30 degrees'), findsOneWidget);
       // The topic name is drawn in the TUI's topic colour.
-      expect(_spanStyle(tester, '● Sensors')?.color, beettyOrange);
+      expect(_spanStyle(tester, '○ Sensors')?.color, beettyOrange);
 
       // Line one above line two, the time on the title's line.
       final titleTop = tester.getTopLeft(title).dy;

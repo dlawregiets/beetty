@@ -307,8 +307,10 @@ class _BeettyAppState extends State<BeettyApp> with WidgetsBindingObserver {
               () => widget.engine.restoreDismissed([id]),
             );
           },
-          onDismissAll: () async {
-            final ids = await widget.engine.dismissAll();
+          onDismissAll: (topicFilter) async {
+            final ids = await widget.engine.dismissAll(
+              topicFilter: topicFilter,
+            );
             if (!mounted) return;
             setState(() => _selectedId = null);
             if (ids.isEmpty) return;

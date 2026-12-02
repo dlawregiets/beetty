@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../core/models.dart';
+import '../core/topic_matcher.dart';
 import 'database_opener.dart';
 
 part 'database.g.dart';
@@ -86,14 +87,22 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  /// Hides every visible message; returns the ids so the caller can undo.
-  Future<List<String>> dismissAll() async {
+  /// Hides every visible message matching [topicFilter] (null: every topic);
+  /// returns the ids so the caller can undo.
+  Future<List<String>> dismissAll({String? topicFilter}) async {
     final visible = await (select(
       messages,
     )..where((t) => t.dismissed.equals(0))).get();
-    final ids = visible.map((row) => row.id).toList(growable: false);
+    final ids = visible
+        .where(
+          (row) =>
+              topicFilter == null ||
+              TopicMatcher.matches(topicFilter, row.topic),
+        )
+        .map((row) => row.id)
+        .toList(growable: false);
     if (ids.isEmpty) return ids;
-    await (update(messages)..where((t) => t.dismissed.equals(0))).write(
+    await (update(messages)..where((t) => t.id.isIn(ids))).write(
       const MessagesCompanion(dismissed: Value(1)),
     );
     return ids;

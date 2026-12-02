@@ -3,11 +3,11 @@ import 'package:beetty/data/database.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-StoredMessage _message(String id) {
+StoredMessage _message(String id, {String topic = 'beetty/share'}) {
   return StoredMessage(
     dedupeKey: 'test:$id',
     id: id,
-    topic: 'beetty/share',
+    topic: topic,
     topicLabel: 'Share',
     title: 'Title $id',
     body: 'Body $id',
@@ -41,6 +41,14 @@ void main() {
 
     await database.restore(ids);
     expect((await database.recent(200)).map((m) => m.id).toSet(), {'a', 'b'});
+  });
+
+  test('dismissAll with a topic filter hides only that topic', () async {
+    await database.insertIfNew(_message('a'));
+    await database.insertIfNew(_message('b', topic: 'beetty/alerts'));
+
+    expect(await database.dismissAll(topicFilter: 'beetty/alerts'), ['b']);
+    expect((await database.recent(200)).map((m) => m.id), ['a']);
   });
 
   test('single dismiss leaves the rest visible', () async {

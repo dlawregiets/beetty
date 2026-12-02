@@ -357,9 +357,10 @@ class BeettyEngine {
     _emit(state.copyWith(messages: await database.recent(200)));
   }
 
-  /// Dismisses every visible message; returns the ids so the caller can undo.
-  Future<List<String>> dismissAll() async {
-    final ids = await database.dismissAll();
+  /// Dismisses every visible message matching [topicFilter] (null: every
+  /// topic); returns the ids so the caller can undo.
+  Future<List<String>> dismissAll({String? topicFilter}) async {
+    final ids = await database.dismissAll(topicFilter: topicFilter);
     _emit(state.copyWith(messages: await database.recent(200)));
     return ids;
   }

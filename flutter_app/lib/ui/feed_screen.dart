@@ -36,7 +36,10 @@ class FeedScreen extends StatefulWidget {
   final String appVersion;
   final ValueChanged<String> onSelect;
   final ValueChanged<String> onDismiss;
-  final VoidCallback onDismissAll;
+
+  /// Dismisses every visible message; the topic filter limits the scope, and
+  /// null means every topic.
+  final ValueChanged<String?> onDismissAll;
   final VoidCallback onBackFromDetail;
   final VoidCallback onSend;
   final VoidCallback onSettings;
@@ -48,11 +51,34 @@ class FeedScreen extends StatefulWidget {
 
 class _FeedScreenState extends State<FeedScreen> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   String? _topicFilter;
+
+  /// Topic filter → newest `received_at` already looked at, and the ids of the
+  /// messages opened. Session only: a launch starts caught up.
+  final _seenAt = <String, int>{};
+  final _read = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _read.addAll(widget.state.messages.map((message) => message.id));
+    _markSeen();
+  }
+
+  @override
+  void didUpdateWidget(covariant FeedScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.state.messages, widget.state.messages) ||
+        oldWidget.selectedId != widget.selectedId) {
+      _markSeen();
+    }
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -73,12 +99,96 @@ class _FeedScreenState extends State<FeedScreen> {
         .toList(growable: false);
   }
 
+  /// The messages the dismiss-all action covers: the topic filter narrows it.
+  List<StoredMessage> get _dismissScope {
+    final filter = _topicFilter;
+    if (filter == null) return widget.state.messages;
+    return widget.state.messages
+        .where((message) => TopicMatcher.matches(filter, message.topic))
+        .toList(growable: false);
+  }
+
+  /// The display name of the topic the feed is filtered to, if any.
+  String? get _topicFilterLabel {
+    final filter = _topicFilter;
+    if (filter == null) return null;
+    for (final topic in widget.state.config.topics) {
+      if (topic.filter == filter) return topic.displayName;
+    }
+    return filter;
+  }
+
   void _clearFilters() {
     FocusScope.of(context).unfocus();
     setState(() {
       _search.clear();
       _topicFilter = null;
+      _markSeen();
     });
+  }
+
+  void _selectTopic(String? filter) {
+    setState(() {
+      _topicFilter = filter;
+      _markSeen();
+    });
+  }
+
+  /// The newest `received_at` of the messages [filter] covers, 0 when none.
+  int _newest(String? filter) {
+    var newest = 0;
+    for (final message in widget.state.messages) {
+      if (filter != null && !TopicMatcher.matches(filter, message.topic)) {
+        continue;
+      }
+      if (message.receivedAtEpochMillis > newest) {
+        newest = message.receivedAtEpochMillis;
+      }
+    }
+    return newest;
+  }
+
+  /// Whether [filter] has messages that arrived after it was last looked at.
+  bool _topicUnread(String filter) => _newest(filter) > (_seenAt[filter] ?? 0);
+
+  void _advance(String filter, int upTo) {
+    if (upTo > (_seenAt[filter] ?? 0)) _seenAt[filter] = upTo;
+  }
+
+  /// Everything on screen counts as seen: an open message as read, and the
+  /// topics in view as looked at.
+  void _markSeen() {
+    final selected = widget.selectedId;
+    for (final message in widget.state.messages) {
+      if (message.id != selected) continue;
+      _read.add(message.id);
+      for (final topic in widget.state.config.topics) {
+        if (TopicMatcher.matches(topic.filter, message.topic)) {
+          _advance(topic.filter, message.receivedAtEpochMillis);
+        }
+      }
+    }
+    final filter = _topicFilter;
+    final filters = filter == null
+        ? widget.state.config.topics.map((topic) => topic.filter)
+        : [filter];
+    for (final candidate in filters) {
+      _advance(candidate, _newest(candidate));
+    }
+  }
+
+  /// Moves the selection through the messages on screen.
+  void _move(int delta) {
+    final visible = _visible;
+    if (visible.isEmpty) return;
+    final index = visible.indexWhere(
+      (message) => message.id == widget.selectedId,
+    );
+    final next = index < 0
+        ? (delta > 0 ? 0 : visible.length - 1)
+        : index + delta;
+    if (next < 0 || next >= visible.length) return;
+    widget.onSelect(visible[next].id);
   }
 
   @override
@@ -147,7 +257,9 @@ class _FeedScreenState extends State<FeedScreen> {
             IconButton(
               onPressed: () => _confirmDismissAll(context),
               icon: const Icon(Icons.clear_all),
-              tooltip: 'Dismiss all messages',
+              tooltip: _topicFilterLabel == null
+                  ? 'Dismiss all messages'
+                  : 'Dismiss all messages in $_topicFilterLabel',
             ),
           IconButton(
             onPressed: widget.onSend,
@@ -163,78 +275,122 @@ class _FeedScreenState extends State<FeedScreen> {
         ],
         bottom: const BeettyHeaderRule(),
       ),
-      body: Column(
-        children: [
-          if (state.error != null) ErrorBanner(message: state.error!),
-          if (state.messages.isNotEmpty)
-            if (MediaQuery.sizeOf(context).width >= feedTwoPaneMinWidth ||
-                widget.selectedId == null)
-              _buildFilters(),
-          Expanded(child: _buildBody(context)),
-        ],
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _handleKey,
+        child: Column(
+          children: [
+            if (state.error != null) ErrorBanner(message: state.error!),
+            // The topic tabs stay in view everywhere, so a tap is always the
+            // way back to one topic.
+            if (state.config.topics.isNotEmpty) _buildFilters(),
+            Expanded(child: _buildBody(context)),
+          ],
+        ),
       ),
     );
   }
 
+  /// Arrow keys step through the messages on screen, `d` dismisses the
+  /// selected one and `D` every one in view. A focused text field owns the
+  /// keys first, so the search field keeps its caret and its letters.
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (_searchFocus.hasFocus) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      _move(1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _move(-1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyD) {
+      if (HardwareKeyboard.instance.isShiftPressed) {
+        if (widget.state.messages.isEmpty) return KeyEventResult.ignored;
+        _confirmDismissAll(context);
+      } else if (!_dismissSelected()) {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Dismisses the message that is open or selected; false when none is.
+  bool _dismissSelected() {
+    final id = widget.selectedId;
+    if (id == null) return false;
+    widget.onDismiss(id);
+    return true;
+  }
+
   Widget _buildFilters() {
     final topics = widget.state.config.topics;
+    final hasMessages = widget.state.messages.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _search,
-            textInputAction: TextInputAction.search,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Filter messages',
-              isDense: true,
-              prefixIcon: const Icon(Icons.search, size: 18),
-              suffixIcon: _search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      onPressed: _clearFilters,
-                      icon: const Icon(Icons.close, size: 18),
-                      tooltip: 'Clear filter',
-                    ),
+          if (hasMessages)
+            TextField(
+              controller: _search,
+              focusNode: _searchFocus,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Filter messages',
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 18),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: _clearFilters,
+                        icon: const Icon(Icons.close, size: 18),
+                        tooltip: 'Clear filter',
+                      ),
+              ),
             ),
-          ),
-          if (topics.length > 1) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
+          if (hasMessages) const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              BeettyChip(
+                label: 'All',
+                selected: _topicFilter == null,
+                unread: topics.any((topic) => _topicUnread(topic.filter)),
+                onSelected: (_) => _selectTopic(null),
+              ),
+              for (final topic in topics)
                 BeettyChip(
-                  label: 'All',
-                  selected: _topicFilter == null,
-                  onSelected: (_) => setState(() => _topicFilter = null),
+                  label: topic.displayName,
+                  selected: _topicFilter == topic.filter,
+                  unread: _topicUnread(topic.filter),
+                  onSelected: (_) => _selectTopic(topic.filter),
                 ),
-                for (final topic in topics)
-                  BeettyChip(
-                    label: topic.displayName,
-                    selected: _topicFilter == topic.filter,
-                    onSelected: (_) =>
-                        setState(() => _topicFilter = topic.filter),
-                  ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ],
       ),
     );
   }
 
   Future<void> _confirmDismissAll(BuildContext context) async {
+    final label = _topicFilterLabel;
+    final count = _dismissScope.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Dismiss all messages?'),
+        title: Text(
+          label == null
+              ? 'Dismiss all messages?'
+              : 'Dismiss all messages in $label?',
+        ),
         content: Text(
-          '${widget.state.messages.length} '
-          '${widget.state.messages.length == 1 ? 'message' : 'messages'} '
-          'will be hidden from the feed.',
+          '$count ${count == 1 ? 'message' : 'messages'} '
+          '${label == null ? 'will' : 'in $label will'} be hidden from the feed.',
         ),
         actions: [
           OutlinedButton(
@@ -248,7 +404,7 @@ class _FeedScreenState extends State<FeedScreen> {
         ],
       ),
     );
-    if (confirmed == true) widget.onDismissAll();
+    if (confirmed == true) widget.onDismissAll(_topicFilter);
   }
 
   Widget _buildBody(BuildContext context) {
@@ -301,6 +457,7 @@ class _FeedScreenState extends State<FeedScreen> {
                 child: FeedPane(
                   messages: visible,
                   selectedId: selected?.id,
+                  readIds: _read,
                   onSelect: widget.onSelect,
                   onDismiss: widget.onDismiss,
                 ),
@@ -336,6 +493,7 @@ class _FeedScreenState extends State<FeedScreen> {
         return FeedPane(
           messages: visible,
           selectedId: widget.selectedId,
+          readIds: _read,
           onSelect: widget.onSelect,
           onDismiss: widget.onDismiss,
         );
@@ -349,12 +507,16 @@ class FeedPane extends StatefulWidget {
     super.key,
     required this.messages,
     required this.selectedId,
+    required this.readIds,
     required this.onSelect,
     required this.onDismiss,
   });
 
   final List<StoredMessage> messages;
   final String? selectedId;
+
+  /// Ids of the messages already opened; the rest show as unread.
+  final Set<String> readIds;
   final ValueChanged<String> onSelect;
   final ValueChanged<String> onDismiss;
 
@@ -364,6 +526,7 @@ class FeedPane extends StatefulWidget {
 
 class _FeedPaneState extends State<FeedPane> {
   final _hidden = <String>{};
+  final _selectedKey = GlobalKey();
 
   @override
   void didUpdateWidget(covariant FeedPane oldWidget) {
@@ -371,6 +534,15 @@ class _FeedPaneState extends State<FeedPane> {
     // Hiding is only until the engine's next list arrives: that list is the
     // truth after a dismiss, and after an undo that restored the message.
     if (!identical(oldWidget.messages, widget.messages)) _hidden.clear();
+    if (oldWidget.selectedId != widget.selectedId) _revealSelected();
+  }
+
+  /// Arrow keys can move the selection to a row that is out of view.
+  void _revealSelected() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final selected = _selectedKey.currentContext;
+      if (selected != null) Scrollable.ensureVisible(selected, alignment: 0.5);
+    });
   }
 
   void _dismiss(String id) {
@@ -395,38 +567,48 @@ class _FeedPaneState extends State<FeedPane> {
       }
       entries.add(_FeedEntry.message(message));
     }
-    return ListView.builder(
+    // A plain Column, not a lazy list: the feed holds at most 200 messages,
+    // and every row must exist for the selection to be scrolled into view.
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         12,
         8,
         12,
         12 + MediaQuery.viewPaddingOf(context).bottom,
       ),
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        final day = entry.label;
-        if (day != null) return _DayHeader(label: day);
-        final message = entry.message!;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Dismissible(
-            key: ValueKey(message.id),
-            direction: DismissDirection.horizontal,
-            background: const _SwipeBackground(alignment: Alignment.centerLeft),
-            secondaryBackground: const _SwipeBackground(
-              alignment: Alignment.centerRight,
-            ),
-            onDismissed: (_) => _dismiss(message.id),
-            child: MessageCard(
-              message: message,
-              selected: message.id == widget.selectedId,
-              onTap: () => widget.onSelect(message.id),
-              onDismiss: () => _dismiss(message.id),
-            ),
-          ),
-        );
-      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final entry in entries)
+            if (entry.label != null)
+              _DayHeader(label: entry.label!)
+            else
+              Padding(
+                key: entry.message!.id == widget.selectedId
+                    ? _selectedKey
+                    : null,
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Dismissible(
+                  key: ValueKey(entry.message!.id),
+                  direction: DismissDirection.horizontal,
+                  background: const _SwipeBackground(
+                    alignment: Alignment.centerLeft,
+                  ),
+                  secondaryBackground: const _SwipeBackground(
+                    alignment: Alignment.centerRight,
+                  ),
+                  onDismissed: (_) => _dismiss(entry.message!.id),
+                  child: MessageCard(
+                    message: entry.message!,
+                    selected: entry.message!.id == widget.selectedId,
+                    read: widget.readIds.contains(entry.message!.id),
+                    onTap: () => widget.onSelect(entry.message!.id),
+                    onDismiss: () => _dismiss(entry.message!.id),
+                  ),
+                ),
+              ),
+        ],
+      ),
     );
   }
 }
@@ -509,12 +691,16 @@ class MessageCard extends StatelessWidget {
     super.key,
     required this.message,
     required this.selected,
+    required this.read,
     required this.onTap,
     required this.onDismiss,
   });
 
   final StoredMessage message;
   final bool selected;
+
+  /// Whether the message has been opened; unread rows show a solid dot.
+  final bool read;
   final VoidCallback onTap;
   final VoidCallback onDismiss;
 
@@ -572,7 +758,7 @@ class MessageCard extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: '● ${message.topicLabel}',
+                            text: '${read ? '○' : '●'} ${message.topicLabel}',
                             style: TextStyle(color: labelColor),
                           ),
                           if (preview.isNotEmpty)
