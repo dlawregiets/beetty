@@ -28,8 +28,8 @@ func init() {
 }
 
 // buildVersion returns the version to report. A build that stamped one keeps
-// it; otherwise a module version (`go install ...@v1.2.3`) wins, and a plain
-// local build falls back to "dev", marked dirty with uncommitted changes.
+// it; otherwise a module version (`go install ...@v1.2.3`) wins, and a build
+// from a checkout names its commit, marked dirty with uncommitted changes.
 func buildVersion(stamped string, info *debug.BuildInfo) string {
 	if (stamped != "dev" && stamped != "") || info == nil {
 		return stamped
@@ -37,12 +37,26 @@ func buildVersion(stamped string, info *debug.BuildInfo) string {
 	if v := info.Main.Version; v != "" && v != "(devel)" {
 		return strings.TrimPrefix(v, "v")
 	}
+	var revision, modified string
 	for _, setting := range info.Settings {
-		if setting.Key == "vcs.modified" && setting.Value == "true" {
-			return "dev-dirty"
+		switch setting.Key {
+		case "vcs.revision":
+			revision = setting.Value
+		case "vcs.modified":
+			modified = setting.Value
 		}
 	}
-	return stamped
+	version := "dev"
+	if len(revision) > 7 {
+		revision = revision[:7]
+	}
+	if revision != "" {
+		version += "-" + revision
+	}
+	if modified == "true" {
+		version += "-dirty"
+	}
+	return version
 }
 
 // StateMsg carries a connection state change of one broker (by id) from the
