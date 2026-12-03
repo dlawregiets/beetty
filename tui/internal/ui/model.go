@@ -3,6 +3,7 @@ package ui
 import (
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,6 +19,31 @@ import (
 
 // Version is stamped by the build (see cmd/beetty and the Makefile target).
 var Version = "dev"
+
+func init() {
+	// A release build keeps the version its ldflags set; a plain local build
+	// reports its vcs state instead, so it cannot pass for a release.
+	info, _ := debug.ReadBuildInfo()
+	Version = buildVersion(Version, info)
+}
+
+// buildVersion returns the version to report. A build that stamped one keeps
+// it; otherwise a module version (`go install ...@v1.2.3`) wins, and a plain
+// local build falls back to "dev", marked dirty with uncommitted changes.
+func buildVersion(stamped string, info *debug.BuildInfo) string {
+	if (stamped != "dev" && stamped != "") || info == nil {
+		return stamped
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return strings.TrimPrefix(v, "v")
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.modified" && setting.Value == "true" {
+			return "dev-dirty"
+		}
+	}
+	return stamped
+}
 
 // StateMsg carries a connection state change of one broker (by id) from the
 // MQTT layer.

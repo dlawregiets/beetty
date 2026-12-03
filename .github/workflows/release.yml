@@ -278,6 +278,8 @@ jobs:
               -o "$out" ./cmd/beetty
             echo "built ${out}"
           done
+          # A binary that reports dev shipped once, so check the stamp took.
+          "../dist/beetty-${version}-linux-amd64" --version | grep -qx "beetty ${version}"
 
       - uses: actions/upload-artifact@v7
         with:
