@@ -513,28 +513,28 @@ on every pull request and on `main`, plus the macOS app build on `main`.
 ### Release
 
 The TUI and the Flutter app release separately: the tag names the directory that
-ships, and its version. The Flutter tag carries the build number, so the tag
-alone is the version: `flutter_app/pubspec.yaml` is overwritten in CI while
-building, and you do not bump it for a release.
+ships, and its version. The tag is the whole story, so you do not bump
+`flutter_app/pubspec.yaml` for a release: CI overwrites its `version` while
+building.
 
 ```bash
 git tag tui/v1.8.3                 # beetty binaries for Linux/macOS/Windows
-git tag flutter_app/v1.8.3+77      # APK, web bundle, macOS DMG
+git tag flutter_app/v1.8.3        # APK, web bundle, macOS DMG
 git push origin tui/v1.8.3         # push the one you want to release
 ```
 
-The build number in the Flutter tag is the Android `versionCode` and must go up
-with every release: `sed -n 's/^version:.*+//p' flutter_app/pubspec.yaml` shows
-the last one used. Add a prerelease suffix to either tag (`flutter_app/v1.9.0-rc1+78`)
-to publish it as a prerelease.
+Android still needs a build number (`versionCode`) that only goes up, and the
+tag carries none, so the workflow uses its own run counter plus an offset. The
+number therefore differs from the tag; nothing to keep by hand. Add a
+prerelease suffix to either tag (`flutter_app/v1.9.0-rc1`) to publish it as a
+prerelease.
 
 Either tag runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which only
 builds that half of the project and publishes one GitHub release with the
 matching assets plus `SHA256SUMS.txt`: the arm64 APK, the web bundle and the
 macOS DMG for `flutter_app/`, the `beetty` binaries for `tui/`. CI rejects a tag
-whose version does not look like `x.y.z` (or `x.y.z-rc1`) plus a build number
-for the Flutter tag.
+whose version does not look like `x.y.z` (or `x.y.z-rc1`).
 
 The APK is signed with the debug key unless the `KEYSTORE_BASE64`,
 `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` repository secrets hold a

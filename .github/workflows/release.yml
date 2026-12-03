@@ -2,13 +2,15 @@ name: Release
 
 # The TUI and the Flutter app ship on their own tags:
 #
-#   tui/v1.8.3            -> cross-compiled `beetty` binaries
-#   flutter_app/v1.8.3+77 -> APK, web bundle and macOS DMG
+#   tui/v1.8.3        -> cross-compiled `beetty` binaries
+#   flutter_app/v1.8.3 -> APK, web bundle and macOS DMG
 #
-# The Flutter tag carries the build number, because the tag alone decides the
-# version: `flutter_app/pubspec.yaml` is rewritten to it before building, so a
-# release never needs a pubspec bump first. A name may carry a prerelease
-# suffix (`flutter_app/v1.9.0-rc1+78`), which marks the release a prerelease.
+# The tag alone decides the version: `flutter_app/pubspec.yaml` is rewritten to
+# it before building, so a release never needs a pubspec bump first. Android
+# still needs a build number (versionCode) that only ever goes up, and the tag
+# carries none, so the workflow uses its own run counter. A name may carry a
+# prerelease suffix (`flutter_app/v1.9.0-rc1`), which marks the release a
+# prerelease.
 #
 # The APK is signed with the release keystore when the ANDROID_* secrets are
 # set, and with the debug key otherwise.
@@ -53,13 +55,15 @@ jobs:
               ;;
             flutter_app/v*)
               app=flutter
-              raw="${ref#flutter_app/v}"
-              version="${raw%%+*}"
-              build="${raw##*+}"
-              if [[ ! "$version" =~ $name_re ]] || [[ ! "$build" =~ ^[0-9]+$ ]]; then
-                echo "::error::tag ${ref} must look like flutter_app/v1.8.3+77"
+              version="${ref#flutter_app/v}"
+              if [[ ! "$version" =~ $name_re ]]; then
+                echo "::error::tag ${ref} must look like flutter_app/v1.8.3"
                 exit 1
               fi
+              # versionCode: monotonic across every run of this repo, so it
+              # never goes down the way a hand-kept number can. The offset keeps
+              # it above the small numbers kept by hand in pubspec before.
+              build="$(( GITHUB_RUN_NUMBER + 100 ))"
               ;;
             *)
               echo "::error::unexpected tag ${ref}"
