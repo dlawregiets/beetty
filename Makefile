@@ -46,14 +46,11 @@ release: ## Bump the build number, build and archive an APK in apks/
 broker: ## Run the local MQTT broker for development
 	bun tools/dev-broker.ts
 
-VERSION := $(shell sed -n 's/^version:[[:space:]]*\([0-9.]*\)+.*/\1/p' flutter_app/pubspec.yaml)
-TUI_LDFLAGS := -X github.com/dlawregiets/beetty/tui/internal/ui.Version=$(VERSION)
-
 tui: ## Build the TUI to tui/bin/beetty
-	cd tui && go build -ldflags "$(TUI_LDFLAGS)" -o bin/beetty ./cmd/beetty
+	cd tui && go build -o bin/beetty ./cmd/beetty
 
 tui-install: ## Install the TUI as 'beetty' into GOBIN
-	cd tui && go install -ldflags "$(TUI_LDFLAGS)" ./cmd/beetty
+	cd tui && go install ./cmd/beetty
 
 tui-test: ## Run the TUI test suite
 	cd tui && go test ./...

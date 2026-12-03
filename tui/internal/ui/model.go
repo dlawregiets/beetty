@@ -17,7 +17,7 @@ import (
 	"github.com/dlawregiets/beetty/tui/internal/server"
 )
 
-// Version is stamped by the build (see cmd/beetty and the Makefile target).
+// Version is stamped by the release build (.github/workflows/release.yml).
 var Version = "dev"
 
 func init() {

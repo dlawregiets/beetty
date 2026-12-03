@@ -193,9 +193,11 @@ beetty --server --server-config tui/server.json --no-tui  # broker only
 The TUI uses `--config` as written when that file exists; the embedded broker
 never overrides its broker URL or credentials.
 
-From a checkout: `make tui` builds `tui/bin/beetty` with the app version stamped,
-`make tui-install` installs it, and `make tui-test` runs its suite (also part of
-`make check` when Go is installed).
+From a checkout: `make tui` builds `tui/bin/beetty`, `make tui-install` installs
+it, and `make tui-test` runs its suite (also part of `make check` when Go is
+installed). Both build with plain `go build`/`go install`, so the version comes
+from the checkout: `go install ...@v1.8.3` reports `1.8.3`, a local build
+reports its commit (`dev-4db6da0`, `-dirty` with uncommitted changes).
 
 ### Run the web client in Docker
 
