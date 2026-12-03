@@ -95,9 +95,34 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37 build-tools;36.1.0 ndk;28.2.13676358'
+      # sdkmanager is deprecated, so the SDK is installed with the Android CLI
+      # (`android sdk`, https://developer.android.com/cli) instead.
+      - name: Install the Android CLI
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/android \
+            -o "$HOME/.local/bin/android"
+          chmod +x "$HOME/.local/bin/android"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # Same package list as ci.yml: plugin modules pin their own compileSdk, so
+      # every platform a plugin asks for must be there, and API 37 has no
+      # unversioned platform (android-37 is the hash of android-37.0).
+      - name: Install the Android SDK
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="$HOME/android-sdk" ANDROID_SDK_ROOT="$HOME/android-sdk"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          packages=(platform-tools platforms/android-35 platforms/android-36 \
+            platforms/android-37.0 platforms/android-37.1 \
+            build-tools/36.0.0 ndk/28.2.13676358)
+          android --no-metrics sdk install "${packages[@]}"
+          # `android sdk install` exits 0 for a package it cannot find.
+          for package in "${packages[@]}"; do
+            [ -d "$ANDROID_HOME/$package" ] || { echo "::error::$package did not install"; exit 1; }
+          done
 
       - uses: subosito/flutter-action@v2
         with:
