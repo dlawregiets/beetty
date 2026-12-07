@@ -4,13 +4,15 @@ set -euo pipefail
 # Prepare a release, or backfill the changelog. A release is one commit on main,
 # `release: v<version>`, that bumps every version file and writes the changelog.
 # This script never tags and never pushes: the Release workflow tags the commit
-# when it reaches main and builds both clients from that tag.
+# when it reaches main and builds the selected clients from that tag.
 #
-#   scripts/release.sh release              # prepare the release commit
+#   scripts/release.sh release              # both clients
 #   scripts/release.sh release --dry-run    # print the version, changelog diff
 #                                           # and commit, change nothing
 #   scripts/release.sh changelog            # backfill sections for v* tags
 #   scripts/release.sh changelog --dry-run  # print the diff instead
+#
+# Set COMPONENTS=tui or COMPONENTS=flutter_app to release one client alone.
 #
 # `make release` and `make changelog` call this.
 
@@ -37,8 +39,22 @@ Usage: scripts/release.sh <release|changelog> [--dry-run]
                        moves the changelog entries. Does not tag or push.
   changelog            Add a changelog section for every v* tag that has none.
 
+  COMPONENTS           all (default), tui or flutter_app. The release commit
+                       records it and the workflow ships only those clients.
+
   --dry-run            Print what would change, change nothing.
 EOF
+}
+
+# The release commit records the selection, so the workflow can build one client
+# or both from the same version.
+release_components() {
+  local raw="${1:-all}"
+  case "$raw" in
+    all | tui,flutter_app | flutter_app,tui) printf '%s' "tui,flutter_app" ;;
+    tui | flutter_app) printf '%s' "$raw" ;;
+    *) die "COMPONENTS must be all, tui or flutter_app, got '$1'" ;;
+  esac
 }
 
 read_version() {
@@ -142,9 +158,10 @@ do_changelog() {
 }
 
 do_release() {
-  local dry="$1" current last last_version newest level next code today work
+  local dry="$1" current last last_version newest level next code today work components
   [ -f "$CHANGELOG" ] || die "no changelog at $CHANGELOG"
   [ -f "$PUBSPEC" ] || die "no pubspec at $PUBSPEC"
+  components="$(release_components "${COMPONENTS:-all}")"
   current="$(read_version)"
 
   if [ "$dry" -eq 0 ]; then
@@ -185,6 +202,7 @@ do_release() {
       --version "$next" --date "$today"
 
     echo "Next version: $next (from $level commits; last tag: ${last:-none})"
+    echo "Components: $components"
     echo "Android version code: $code"
     echo
     echo "CHANGELOG.md diff:"
@@ -192,6 +210,7 @@ do_release() {
     echo
     echo "Commit that would be made on main:"
     echo "  release: v$next"
+    echo "  Components: $components"
     echo "  VERSION, flutter_app/pubspec.yaml, CHANGELOG.md"
     rm -rf "$work"
     return
@@ -211,10 +230,10 @@ do_release() {
   write_version "$next"
   write_pubspec_version "$next" "$code"
   git add -- "$VERSION_FILE" "$PUBSPEC" "$CHANGELOG"
-  git commit -m "release: v$next"
+  git commit -m "release: v$next" -m "Components: $components"
 
   echo
-  echo "Release commit created for v$next."
+  echo "Release commit created for v$next ($components)."
   echo "Next: git push. The Release workflow tags the commit and builds."
 }
 

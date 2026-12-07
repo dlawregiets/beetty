@@ -1,6 +1,9 @@
 SHELL := bash
 .DEFAULT_GOAL := help
 
+COMPONENTS ?= all
+export COMPONENTS
+
 .PHONY: help check ci analyze test web apk release changelog broker tui tui-install tui-test clean
 
 help: ## Show the available targets
@@ -25,7 +28,7 @@ web: ## Build the release web bundle
 apk: ## Build a release APK without touching the version
 	cd flutter_app && flutter build apk --release
 
-release: ## Prepare the release commit (dry run: make release DRY_RUN=1)
+release: ## Prepare the release commit (COMPONENTS=tui|flutter_app; DRY_RUN=1)
 	case "$(DRY_RUN)" in 1) scripts/release.sh release --dry-run ;; *) scripts/release.sh release ;; esac
 
 changelog: ## Backfill CHANGELOG.md sections for v* tags (dry run: DRY_RUN=1)

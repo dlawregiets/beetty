@@ -1,8 +1,9 @@
 name: Release
 
 # A release is the commit `release: vX.Y.Z` on main. This workflow verifies that
-# commit, creates the tag `vX.Y.Z` (tags are never pushed by hand), builds both
-# clients from VERSION, and publishes one GitHub release with every artifact.
+# commit, creates the release tags (tags are never pushed by hand), builds the
+# clients named in the commit, and publishes one GitHub release with those
+# artifacts. A release can ship the terminal client, the Flutter app, or both.
 #
 # It never runs on a tag: pushing a tag changes nothing and releases nothing.
 # The version comes once from the VERSION file, not from git, so a release
@@ -28,6 +29,8 @@ jobs:
     outputs:
       release: ${{ steps.check.outputs.release }}
       version: ${{ steps.check.outputs.version }}
+      tui: ${{ steps.check.outputs.tui }}
+      flutter: ${{ steps.check.outputs.flutter }}
       code: ${{ steps.version.outputs.code }}
     steps:
       - uses: actions/checkout@v7
@@ -43,6 +46,28 @@ jobs:
           if [[ "$subject" =~ ^release:\ v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            components="$(git log -1 --format=%B \
+              | sed -n 's/^Components: //p' | tail -n1)"
+            case "$components" in
+              "" | all | tui,flutter_app | flutter_app,tui)
+                tui=true
+                flutter=true
+                ;;
+              tui)
+                tui=true
+                flutter=false
+                ;;
+              flutter_app)
+                tui=false
+                flutter=true
+                ;;
+              *)
+                echo "::error::unknown Components: $components"
+                exit 1
+                ;;
+            esac
+            echo "tui=$tui" >> "$GITHUB_OUTPUT"
+            echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "not a release commit: $subject"
@@ -53,6 +78,8 @@ jobs:
         if: steps.check.outputs.release == 'true'
         env:
           VERSION: ${{ steps.check.outputs.version }}
+          TUI: ${{ steps.check.outputs.tui }}
+          FLUTTER: ${{ steps.check.outputs.flutter }}
         run: |
           set -euo pipefail
           version="$VERSION"
@@ -71,7 +98,10 @@ jobs:
             exit 1
           fi
           tag="v$version"
-          for candidate in "$tag" "tui/$tag"; do
+          tags=("$tag")
+          if [ "$TUI" = true ]; then tags+=("tui/$tag"); fi
+          if [ "$FLUTTER" = true ]; then tags+=("flutter_app/$tag"); fi
+          for candidate in "${tags[@]}"; do
             if git rev-parse -q --verify "refs/tags/$candidate" >/dev/null; then
               tagged="$(git rev-list -n1 "$candidate")"
               if [ "$tagged" != "$GITHUB_SHA" ]; then
@@ -87,12 +117,16 @@ jobs:
         if: steps.check.outputs.release == 'true'
         env:
           VERSION: ${{ steps.check.outputs.version }}
+          TUI: ${{ steps.check.outputs.tui }}
+          FLUTTER: ${{ steps.check.outputs.flutter }}
         run: |
           set -euo pipefail
-          tag="v$VERSION"
+          tags=("v$VERSION")
           # Go tags a module in a subdirectory as tui/vX.Y.Z, so the terminal
-          # module gets one too. Both tags point at the release commit.
-          for candidate in "$tag" "tui/$tag"; do
+          # module gets one too when the terminal client ships.
+          if [ "$TUI" = true ]; then tags+=("tui/v$VERSION"); fi
+          if [ "$FLUTTER" = true ]; then tags+=("flutter_app/v$VERSION"); fi
+          for candidate in "${tags[@]}"; do
             if ! git rev-parse -q --verify \
               "refs/tags/$candidate" >/dev/null; then
               git tag "$candidate" "$GITHUB_SHA"
@@ -103,7 +137,9 @@ jobs:
   apk:
     name: Android APK
     needs: version
-    if: needs.version.outputs.release == 'true'
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -213,7 +249,9 @@ jobs:
   web:
     name: Web bundle
     needs: version
-    if: needs.version.outputs.release == 'true'
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -257,7 +295,9 @@ jobs:
   macos:
     name: macOS app
     needs: version
-    if: needs.version.outputs.release == 'true'
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.flutter == 'true'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -298,7 +338,9 @@ jobs:
   tui:
     name: Terminal client
     needs: version
-    if: needs.version.outputs.release == 'true'
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.tui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -373,19 +415,27 @@ jobs:
 
       - name: Release notes
         env:
+          TUI: ${{ needs.version.outputs.tui }}
+          FLUTTER: ${{ needs.version.outputs.flutter }}
           SIGNED: ${{ needs.apk.outputs.signed }}
         run: |
           set -euo pipefail
-          if [ "$SIGNED" = true ]; then
-            signing='Signed with the release key.'
-          else
-            signing='Signed with the debug key: fine for sideloading, but it'
-            signing+=' cannot be updated over a Play/release-key install.'
-          fi
-          cat > body.md <<EOF
+          : > body.md
+          if [ "$TUI" = true ]; then
+            cat >> body.md <<'EOF'
           **Terminal** — single Go binaries per OS/arch; see
-          \`CONTRIBUTING.md\` to build from source instead.
+          `CONTRIBUTING.md` to build from source instead.
 
+          EOF
+          fi
+          if [ "$FLUTTER" = true ]; then
+            if [ "$SIGNED" = true ]; then
+              signing='Signed with the release key.'
+            else
+              signing='Signed with the debug key: fine for sideloading, but it'
+              signing+=' cannot be updated over a Play/release-key install.'
+            fi
+            cat >> body.md <<EOF
           **Android** — \`arm64\` only, like the local release build.
           $signing
 
@@ -396,6 +446,7 @@ jobs:
           **Web** — static bundle; serve it over HTTPS. Browsers cannot open
           raw MQTT TCP, so the broker needs a \`ws://\`/\`wss://\` listener.
           EOF
+          fi
 
       - uses: softprops/action-gh-release@v3
         with:

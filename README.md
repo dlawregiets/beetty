@@ -486,16 +486,19 @@ writes build artifacts into the tree.
 Release preparation has its own targets:
 
 ```bash
-make release            # prepare the `release: v<version>` commit
-make release DRY_RUN=1  # print the next version, changelog diff and commit
-make changelog          # backfill CHANGELOG.md sections for old v* tags
+make release                          # both clients
+make release COMPONENTS=tui           # the terminal client alone
+make release COMPONENTS=flutter_app   # the Flutter app alone
+make release DRY_RUN=1                # print the next version and commit
+make changelog                        # backfill old v* tag sections
 ```
 
 `make release` derives the next version from the Conventional Commits since the
 last `v*` tag (`feat` bumps minor, `!` or a `BREAKING CHANGE:` footer bumps
 major, everything else bumps patch), updates `VERSION`,
 `flutter_app/pubspec.yaml` and `CHANGELOG.md`, and commits exactly those files
-with the subject `release: v<version>`. It does not tag and does not push.
+with the subject `release: v<version>` and a `Components:` line naming the
+selected clients. It does not tag and does not push.
 
 No git hooks are installed. Hosted CI runs the same scripts:
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `scripts/ci.sh --full`
@@ -504,23 +507,27 @@ on every pull request and on `main`, plus the macOS app build on `main`.
 ### Release
 
 `VERSION` holds the one version number. `make release` updates every copy, so
-nobody edits a version file by hand. The TUI and the Flutter app ship together
-from that version.
+nobody edits a version file by hand. The TUI and the Flutter app can ship
+together or separately; each release still uses the next repo version.
 
 ```bash
-make release DRY_RUN=1   # preview
-make release             # the release commit
-make check               # quality gates before you push
-git push                 # plain push; CI creates the tag
+make release DRY_RUN=1                         # preview
+make release                                   # both clients
+make release COMPONENTS=tui                    # terminal only
+make release COMPONENTS=flutter_app            # Flutter app only
+make check                                     # quality gates before push
+git push                                       # plain push; CI tags
 ```
 
 Pushing `release: v<version>` to `main` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml). It checks
-that the commit subject, `VERSION`, `CHANGELOG.md` and the tags all agree, then
-creates `v<version>` and `tui/v<version>` on that commit and builds the `beetty`
-binaries, the arm64 APK, the web bundle and the macOS DMG. The second tag is the
-Go module tag for the nested `tui/` module. One GitHub release holds every asset
-plus `SHA256SUMS.txt`.
+that the commit subject, `VERSION`, `CHANGELOG.md` and the selected tags all
+agree, then creates `v<version>` and the tags for the selected clients:
+`tui/v<version>` for the terminal client (the Go module tag for the nested
+`tui/` module) and `flutter_app/v<version>` for the Flutter app. Only those
+clients are built: `beetty` binaries for the terminal, the arm64 APK, web bundle
+and macOS DMG for the Flutter app. One GitHub release holds the assets of that
+release plus `SHA256SUMS.txt`.
 
 Never create or push a release tag by hand. A pushed tag does not trigger a
 release: the workflow only runs on a push to `main`. Android's `versionCode` is
