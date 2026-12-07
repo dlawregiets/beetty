@@ -33,18 +33,20 @@ flutter run -d web-server --web-port 8080
 Android release:
 
 ```bash
-scripts/android-release.sh
+make apk     # from the repo root
 ```
 
-The script bumps the build number in `pubspec.yaml` (version names stay put),
-builds the release APK and copies it to `apks/beetty-<versionName>-b<build>-
-arm64.apk` at the repo root. `apks/` is gitignored — build artifacts are never
-committed — and every commit bumps the build number.
+`make apk` builds the release APK without touching the version and leaves it at
+`build/app/outputs/flutter-apk/app-release.apk`. Release versions come from the
+repo-root `VERSION` file, and `make release` prepares the release commit; you do
+not bump `pubspec.yaml` by hand.
 
 Release APKs are arm64-only (`android/app/build.gradle.kts` drops the other
 ABIs from the release variant), which keeps the APK around 22 MB instead of
-~63 MB. Debug builds include every ABI for emulators. To ship every ABI anyway,
-run `./gradlew app:assembleRelease -PbeettyAllAbis=true` from `android/`.
+~63 MB. Debug builds include every ABI for emulators, use the application id
+suffix `.debug`, and are signed with the debug key so they install next to a
+release build. To ship every ABI anyway, run
+`./gradlew app:assembleRelease -PbeettyAllAbis=true` from `android/`.
 
 The release build reuses `.toolchains/keys/beetty-release.jks` and
 `.toolchains/keys/keystore.properties`, so it upgrades the installed app in
