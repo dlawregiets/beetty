@@ -9,7 +9,7 @@ func wrapText(text string, width int) string {
 		return text
 	}
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		out = append(out, wrapLine(line, width)...)
 	}
 	return strings.Join(out, "\n")
@@ -40,9 +40,6 @@ func wrapLine(line string, width int) []string {
 
 // contentWidth is the usable width inside a themed panel (border + padding).
 func contentWidth(width int) int {
-	w := width - 8
-	if w < 24 {
-		w = 24
-	}
+	w := max(width-8, 24)
 	return w
 }

@@ -1,8 +1,17 @@
 package ui
 
 import (
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
+
+// hexColor is a palette colour, held as the "#RRGGBB" string it is written as.
+// It implements color.Color for Lip Gloss, and string(c) gives the hex form
+// that glamour's style sheet and the contrast tests read.
+type hexColor string
+
+func (c hexColor) RGBA() (r, g, b, a uint32) {
+	return lipgloss.Color(string(c)).RGBA()
+}
 
 // Theme is the TUI's palette, modelled on the bee mascot: navy outlines, honey
 // and orange accents, pale sky-blue wings, teal and cream. Cards are navy-teal
@@ -10,43 +19,43 @@ import (
 // text.
 type Theme struct {
 	// On the terminal background.
-	Text     lipgloss.Color
-	Muted    lipgloss.Color
-	Subtle   lipgloss.Color // hairlines and separators
-	Border   lipgloss.Color // honey rules and dialog borders
-	Pink     lipgloss.Color
-	Special  lipgloss.Color // teal: links, ticks, notify
-	Cyan     lipgloss.Color
-	Yellow   lipgloss.Color
-	Orange   lipgloss.Color
-	Lavender lipgloss.Color
-	Error    lipgloss.Color
-	Code     lipgloss.Color // background of inline code in message bodies
+	Text     hexColor
+	Muted    hexColor
+	Subtle   hexColor // hairlines and separators
+	Border   hexColor // honey rules and dialog borders
+	Pink     hexColor
+	Special  hexColor // teal: links, ticks, notify
+	Cyan     hexColor
+	Yellow   hexColor
+	Orange   hexColor
+	Lavender hexColor
+	Error    hexColor
+	Code     hexColor // background of inline code in message bodies
 
 	// Navy-teal cards: panels and the selected message.
-	Card      lipgloss.Color
-	CardText  lipgloss.Color
-	CardMuted lipgloss.Color
-	CardFocus lipgloss.Color // the focused field or highlighted item
-	CardKey   lipgloss.Color // key names in shortcut lists
-	CardError lipgloss.Color
+	Card      hexColor
+	CardText  hexColor
+	CardMuted hexColor
+	CardFocus hexColor // the focused field or highlighted item
+	CardKey   hexColor // key names in shortcut lists
+	CardError hexColor
 
 	// Console: logs and text fields, a dark inset that sets them apart from
 	// the cards.
-	Console     lipgloss.Color
-	ConsoleText lipgloss.Color
+	Console     hexColor
+	ConsoleText hexColor
 
 	// Choice chips, like the example dialog's Yes / Maybe buttons.
-	Chip     lipgloss.Color
-	ChipText lipgloss.Color
+	Chip     hexColor
+	ChipText hexColor
 
 	// Status bar and its coloured segments.
-	Bar     lipgloss.Color
-	BarText lipgloss.Color
-	Nugget  lipgloss.Color // navy text on bright segments
-	Hot     lipgloss.Color // honey segment: the logo and the screen name
-	Violet  lipgloss.Color
-	Indigo  lipgloss.Color
+	Bar     hexColor
+	BarText hexColor
+	Nugget  hexColor // navy text on bright segments
+	Hot     hexColor // honey segment: the logo and the screen name
+	Violet  hexColor
+	Indigo  hexColor
 }
 
 // palette is the one colour scheme. Text on cards and the bar meets WCAG AA

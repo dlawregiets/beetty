@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
 	"github.com/dlawregiets/beetty/tui/internal/mqtt"
@@ -36,13 +36,13 @@ func twoBrokerModel(t *testing.T) Model {
 func focusBrokerField(t *testing.T, m Model, field int) Model {
 	t.Helper()
 	for m.brokerEntryFocus != field {
-		m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+		m = mustUpdate(t, m, special(tea.KeyTab))
 	}
 	return m
 }
 
 func headerLine(m Model) string {
-	return strings.SplitN(plain(m.View()), "\n", 2)[0]
+	return strings.SplitN(plain(m.view()), "\n", 2)[0]
 }
 
 func TestMessagesMatchOnlyTopicsOfTheirBroker(t *testing.T) {
@@ -110,8 +110,8 @@ func TestSendUsesTheTopicsBroker(t *testing.T) {
 	m = mustUpdate(t, m, key("s"))
 	m = typeInto(t, m, "hi")
 	m = press(t, m, enter)
-	if len(*sent) != 0 || !strings.Contains(plain(m.View()), "Not connected to Work") {
-		t.Fatalf("send through a disconnected broker: sent %+v\n%s", *sent, plain(m.View()))
+	if len(*sent) != 0 || !strings.Contains(plain(m.view()), "Not connected to Work") {
+		t.Fatalf("send through a disconnected broker: sent %+v\n%s", *sent, plain(m.view()))
 	}
 
 	m = mustUpdate(t, m, StateMsg{Broker: "work", State: mqtt.StateConnected})
@@ -124,7 +124,7 @@ func TestSendUsesTheTopicsBroker(t *testing.T) {
 func TestBrokerListShowsEveryBrokerWithItsState(t *testing.T) {
 	m, _ := setupModel(t, twoBrokerConfig())
 	m = mustUpdate(t, m, StateMsg{Broker: "work", State: mqtt.StateFailed, Err: errTest})
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"Brokers (2)", "Home", "mqtt://home.local:1883", "Work", "mqtts://work.example.com:8883", "Error"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("setup view missing %q\n%s", want, view)
@@ -140,7 +140,7 @@ func TestBrokerListAddsEditsAndRemovesBrokers(t *testing.T) {
 	if len(m.brokersDraft) != 2 || m.setupErr != "1 topic(s) still use this broker" {
 		t.Fatalf("remove used broker: %d brokers, err %q", len(m.brokersDraft), m.setupErr)
 	}
-	if !strings.Contains(plain(m.View()), "1 topic(s) still use this broker") {
+	if !strings.Contains(plain(m.view()), "1 topic(s) still use this broker") {
 		t.Error("the refusal should be shown")
 	}
 
@@ -157,8 +157,8 @@ func TestBrokerListAddsEditsAndRemovesBrokers(t *testing.T) {
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "30")
 	m = focusBrokerField(t, m, entryClean)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")})
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, special(tea.KeySpace))
+	m = mustUpdate(t, m, ctrl('s'))
 	if m.editingBrokerEntry {
 		t.Fatalf("broker should save: %s", m.brokerEntryErr)
 	}
@@ -172,10 +172,10 @@ func TestBrokerListAddsEditsAndRemovesBrokers(t *testing.T) {
 	}
 
 	// Editing keeps the id even when the name changes.
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "Lab")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 	if got := m.brokersDraft[2]; got.ID != "home-2" || got.Name != "Lab" {
 		t.Errorf("edited = %+v", got)
 	}
@@ -186,7 +186,7 @@ func TestBrokerListAddsEditsAndRemovesBrokers(t *testing.T) {
 		t.Fatalf("remove unused broker: %d brokers, err %q", len(m.brokersDraft), m.setupErr)
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if m.setup {
 		t.Fatalf("setup should save: %s", m.setupErr)
@@ -207,16 +207,16 @@ func TestTopicEditorPicksTheBroker(t *testing.T) {
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "other/#")
 	m = focusTopicField(t, m, topicBroker)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")})
+	m = mustUpdate(t, m, special(tea.KeySpace))
 	if got := m.topicFields[topicBroker].value; got != "Work" {
 		t.Errorf("space should pick the next broker, got %q", got)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyRight})
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyLeft})
+	m = mustUpdate(t, m, special(tea.KeyRight))
+	m = mustUpdate(t, m, special(tea.KeyLeft))
 	if got := m.topicFields[topicBroker].value; got != "Work" {
 		t.Errorf("→ then ← should come back to Work, got %q", got)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 	if m.editingTopic {
 		t.Fatalf("topic should save: %s", m.topicErr)
 	}
@@ -229,7 +229,7 @@ func TestTopicEditorPicksTheBroker(t *testing.T) {
 	m = focusTopicField(t, m, topicFilter)
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "other/#")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 	if m.editingTopic {
 		t.Fatalf("same filter on another broker should save: %s", m.topicErr)
 	}
@@ -238,14 +238,14 @@ func TestTopicEditorPicksTheBroker(t *testing.T) {
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "other/#")
 	m = focusTopicField(t, m, topicBroker)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyRight})
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, special(tea.KeyRight))
+	m = mustUpdate(t, m, ctrl('s'))
 	if !strings.Contains(m.topicErr, "already uses") {
 		t.Errorf("duplicate filter on one broker should be refused, got %q", m.topicErr)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = mustUpdate(t, m, special(tea.KeyEsc))
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if m.setup {
 		t.Fatalf("setup should save: %s", m.setupErr)
@@ -259,11 +259,11 @@ func TestEditingATopicKeepsItsBroker(t *testing.T) {
 	m, _ := setupModel(t, twoBrokerConfig())
 	m = focusTopics(m, t)
 	m = mustUpdate(t, m, key("j"))
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	if got := m.topicFields[topicBroker].value; got != "Work" {
 		t.Errorf("editor broker = %q, want Work", got)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 	if got := m.topicsDraft[1]; got.Broker != "work" || got.Name != "Work alerts" || got.QoS != 1 {
 		t.Errorf("topic = %+v", got)
 	}
@@ -274,7 +274,7 @@ func TestRemovingTheLastBrokerIsRefused(t *testing.T) {
 	m, _ := setupModel(t, cfg)
 	m = focusTopics(m, t)
 	m = mustUpdate(t, m, key("x")) // drop the only topic
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	m = mustUpdate(t, m, key("x"))
 	if len(m.brokersDraft) != 1 || m.setupErr != "At least one broker is required" {
 		t.Errorf("remove last broker: %d brokers, err %q", len(m.brokersDraft), m.setupErr)

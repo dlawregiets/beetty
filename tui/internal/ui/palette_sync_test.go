@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/lipgloss"
 )
 
 // flutterTheme is the Flutter client's palette, relative to this package.
@@ -29,7 +27,7 @@ func TestPaletteMatchesFlutter(t *testing.T) {
 	value := reflect.ValueOf(palette)
 	for i := 0; i < value.NumField(); i++ {
 		role := value.Type().Field(i).Name
-		want := strings.ToUpper(string(value.Field(i).Interface().(lipgloss.Color)))
+		want := strings.ToUpper(string(value.Field(i).Interface().(hexColor)))
 		name := "beetty" + role
 		got, ok := dart[name]
 		if !ok {

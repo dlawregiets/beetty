@@ -9,8 +9,6 @@ import (
 	"github.com/dlawregiets/beetty/tui/internal/config"
 )
 
-func strPtr(s string) *string { return &s }
-
 func TestParseEnvelope(t *testing.T) {
 	env, ok := ParseEnvelope(`{"clientId":"beetty-a","message":"https://example.com"}`)
 	if !ok || env.ClientID != "beetty-a" || env.Message != "https://example.com" {
@@ -107,8 +105,8 @@ func TestBuildUnwrapsEnvelopesAndMarksOwn(t *testing.T) {
 func TestBuildAppliesTemplatesAndJSONFallbacks(t *testing.T) {
 	topic := config.Topic{
 		Name:          "OpenCode",
-		TemplateTitle: strPtr(`{{kind | upper}}: {{sessionTitle}}`),
-		TemplateBody:  strPtr(`{{detail.message | default("no detail")}}`),
+		TemplateTitle: new(`{{kind | upper}}: {{sessionTitle}}`),
+		TemplateBody:  new(`{{detail.message | default("no detail")}}`),
 	}
 	payload := `{"kind":"finished","sessionTitle":"Refactor auth","detail":{"message":"All done"}}`
 	message := Build(topic, "opencode/finished", payload, false, "", time.Now())

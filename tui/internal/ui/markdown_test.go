@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/mqtt"
 )
@@ -55,7 +55,7 @@ func TestDetailRendersMarkdownBody(t *testing.T) {
 	})
 
 	// Wide layout shows the detail pane next to the list.
-	view := plain(m.View())
+	view := plain(m.view())
 	if strings.Contains(view, "**done**") || strings.Contains(view, "`tests`") {
 		t.Errorf("raw markdown in the detail pane:\n%s", view)
 	}
@@ -65,8 +65,8 @@ func TestDetailRendersMarkdownBody(t *testing.T) {
 
 	// Narrow layout: open the message explicitly.
 	narrow := mustUpdate(t, m, tea.WindowSizeMsg{Width: 70, Height: 24})
-	narrow = mustUpdate(t, narrow, tea.KeyMsg{Type: tea.KeyEnter})
-	view = plain(narrow.View())
+	narrow = mustUpdate(t, narrow, special(tea.KeyEnter))
+	view = plain(narrow.view())
 	if strings.Contains(view, "**done**") {
 		t.Errorf("raw markdown in the narrow detail view:\n%s", view)
 	}
@@ -79,7 +79,7 @@ func TestWideLayoutIsSplitAndNarrowIsNot(t *testing.T) {
 	m := newTestModel(t)
 	m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("a", "wide body"), At: m.Now()})
 
-	wide := plain(m.View())
+	wide := plain(m.view())
 	listAt := strings.Index(wide, "TODAY")
 	detailAt := strings.Index(wide, "TOPIC")
 	if listAt < 0 || detailAt < 0 || detailAt < listAt {
@@ -91,7 +91,7 @@ func TestWideLayoutIsSplitAndNarrowIsNot(t *testing.T) {
 	}
 
 	narrow := mustUpdate(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
-	if strings.Contains(plain(narrow.View()), "TOPIC") {
+	if strings.Contains(plain(narrow.view()), "TOPIC") {
 		t.Error("narrow view should not show the detail pane unopened")
 	}
 }
@@ -105,7 +105,7 @@ func TestWideThreshold(t *testing.T) {
 		split bool
 	}{{99, false}, {100, true}, {160, true}} {
 		sized := mustUpdate(t, m, tea.WindowSizeMsg{Width: c.width, Height: 40})
-		view := plain(sized.View())
+		view := plain(sized.view())
 		if got := strings.Contains(view, "TOPIC"); got != c.split {
 			t.Errorf("width %d: split = %v, want %v", c.width, got, c.split)
 		}

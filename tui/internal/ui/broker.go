@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/server"
 )
@@ -181,8 +181,8 @@ func (m Model) handleBrokerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.brokerFields[m.brokerFocus].value = value[:len(value)-size]
 		}
 	default:
-		if msg.Type == tea.KeyRunes {
-			m.brokerFields[m.brokerFocus].value += string(msg.Runes)
+		if text := msg.Key().Text; text != "" {
+			m.brokerFields[m.brokerFocus].value += text
 		}
 	}
 	return m, nil
@@ -249,8 +249,8 @@ func (m Model) handleBrokerUserKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if msg.Type == tea.KeyRunes {
-		m.brokerUserFields[m.brokerUserFocus].value += string(msg.Runes)
+	if text := msg.Key().Text; text != "" {
+		m.brokerUserFields[m.brokerUserFocus].value += text
 	}
 	return m, nil
 }
@@ -369,7 +369,7 @@ func (m Model) renderBrokerLogs(width int) string {
 		} else {
 			available := contentWidth(width)
 			for _, line := range logs {
-				for _, wrapped := range strings.Split(wrapText(line, available), "\n") {
+				for wrapped := range strings.SplitSeq(wrapText(line, available), "\n") {
 					lines = append(lines, st.consoleText.Render(wrapped))
 				}
 			}

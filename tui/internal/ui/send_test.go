@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
 	"github.com/dlawregiets/beetty/tui/internal/mqtt"
@@ -70,10 +70,10 @@ func press(t *testing.T, m Model, msg tea.KeyMsg) Model {
 
 func typeInto(t *testing.T, m Model, text string) Model {
 	t.Helper()
-	return mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)})
+	return mustUpdate(t, m, key(text))
 }
 
-var enter = tea.KeyMsg{Type: tea.KeyEnter}
+var enter = special(tea.KeyEnter)
 
 func TestSendKeyOpensComposeWithSendEnabledTopics(t *testing.T) {
 	m, _ := sendModel(t, sendConfig(), nil)
@@ -81,7 +81,7 @@ func TestSendKeyOpensComposeWithSendEnabledTopics(t *testing.T) {
 	if !m.composing {
 		t.Fatal("s should open the send screen")
 	}
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"Send message", "Shared links", "Ops", "Publishes to: beetty/share"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("send screen missing %q\n%s", want, view)
@@ -99,12 +99,12 @@ func TestSendKeyOpensComposeWithSendEnabledTopics(t *testing.T) {
 func TestSendPublishesAnEnvelopeToTheEffectiveTopic(t *testing.T) {
 	m, sent := sendModel(t, sendConfig(), nil)
 	m = mustUpdate(t, m, key("s"))
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab}) // second topic: Ops
-	if !strings.Contains(plain(m.View()), "Publishes to: opencode/tui") {
-		t.Fatalf("tab should select the next topic\n%s", plain(m.View()))
+	m = mustUpdate(t, m, special(tea.KeyTab)) // second topic: Ops
+	if !strings.Contains(plain(m.view()), "Publishes to: opencode/tui") {
+		t.Fatalf("tab should select the next topic\n%s", plain(m.view()))
 	}
 	m = typeInto(t, m, "deploy")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")})
+	m = mustUpdate(t, m, special(tea.KeySpace))
 	m = typeInto(t, m, "done")
 	m = press(t, m, enter)
 
@@ -160,7 +160,7 @@ func TestSendValidation(t *testing.T) {
 			m = mustUpdate(t, m, StateMsg{Broker: "default", State: tc.state})
 			m = mustUpdate(t, m, key("s"))
 			for i := 0; i < tc.tabs; i++ {
-				m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+				m = mustUpdate(t, m, special(tea.KeyTab))
 			}
 			m = typeInto(t, m, tc.text)
 			m = press(t, m, enter)
@@ -170,8 +170,8 @@ func TestSendValidation(t *testing.T) {
 			if !m.composing {
 				t.Error("the send screen should stay open")
 			}
-			if !strings.Contains(plain(m.View()), tc.wantErr) {
-				t.Errorf("want error %q\n%s", tc.wantErr, plain(m.View()))
+			if !strings.Contains(plain(m.view()), tc.wantErr) {
+				t.Errorf("want error %q\n%s", tc.wantErr, plain(m.view()))
 			}
 		})
 	}
@@ -185,7 +185,7 @@ func TestSendFailureKeepsTheDraft(t *testing.T) {
 	if len(*sent) != 1 {
 		t.Fatalf("publish should be attempted, got %d", len(*sent))
 	}
-	view := plain(m.View())
+	view := plain(m.view())
 	if !m.composing || !strings.Contains(view, "Could not publish message: timeout") || !strings.Contains(view, "keep me") {
 		t.Errorf("a failed send should keep the draft and show the error\n%s", view)
 	}
@@ -195,7 +195,7 @@ func TestSendScreenEditingAndCancel(t *testing.T) {
 	m, sent := sendModel(t, sendConfig(), nil)
 	m = mustUpdate(t, m, key("s"))
 	m = typeInto(t, m, "abc")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyBackspace})
+	m = mustUpdate(t, m, special(tea.KeyBackspace))
 	if m.composeText != "ab" {
 		t.Errorf("backspace: text = %q", m.composeText)
 	}
@@ -204,7 +204,7 @@ func TestSendScreenEditingAndCancel(t *testing.T) {
 	if m.quitting || m.composeText != "abq" {
 		t.Errorf("q should be typed, text = %q quitting = %v", m.composeText, m.quitting)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = mustUpdate(t, m, special(tea.KeyEsc))
 	if m.composing || len(*sent) != 0 {
 		t.Error("esc should close without sending")
 	}
@@ -218,7 +218,7 @@ func TestSendScreenEditingAndCancel(t *testing.T) {
 func TestSendScreenWithoutSendEnabledTopics(t *testing.T) {
 	m, sent := sendModel(t, testConfig(), nil)
 	m = mustUpdate(t, m, key("s"))
-	view := plain(m.View())
+	view := plain(m.view())
 	if !strings.Contains(view, "No topics allow sending") || !strings.Contains(view, `"publishEnabled": true`) {
 		t.Errorf("send screen should explain how to enable sending\n%s", view)
 	}
@@ -231,7 +231,7 @@ func TestSendScreenWithoutSendEnabledTopics(t *testing.T) {
 
 func TestHelpListsTheSendKey(t *testing.T) {
 	m := mustUpdate(t, newTestModel(t), key("?"))
-	if !strings.Contains(plain(m.View()), "send a message") {
+	if !strings.Contains(plain(m.view()), "send a message") {
 		t.Error("help should list s")
 	}
 }
@@ -242,7 +242,7 @@ func consoleLines(t *testing.T, view string) []string {
 	probe := lipgloss.NewStyle().Background(palette.Console).Render("x")
 	prefix := probe[:strings.Index(probe, "x")]
 	var lines []string
-	for _, line := range strings.Split(view, "\n") {
+	for line := range strings.SplitSeq(view, "\n") {
 		if strings.Contains(line, prefix) {
 			lines = append(lines, plain(line))
 		}
@@ -251,7 +251,6 @@ func consoleLines(t *testing.T, view string) []string {
 }
 
 func TestBrokerLogsUseTheConsoleBackground(t *testing.T) {
-	withTrueColor(t)
 	if palette.Console == palette.Card {
 		t.Fatal("the console background must differ from the card")
 	}
@@ -261,7 +260,7 @@ func TestBrokerLogsUseTheConsoleBackground(t *testing.T) {
 
 	m := brokerModel(t, newFakeBroker())
 	m = mustUpdate(t, m, key("b"))
-	status := consoleLines(t, m.View())
+	status := consoleLines(t, m.view())
 	if len(status) == 0 || !strings.Contains(strings.Join(status, "\n"), "mochi mqtt starting") {
 		t.Errorf("recent logs on the broker screen should sit on the console background: %q", status)
 	}
@@ -270,7 +269,7 @@ func TestBrokerLogsUseTheConsoleBackground(t *testing.T) {
 	}
 
 	m = mustUpdate(t, m, key("l"))
-	logs := consoleLines(t, m.View())
+	logs := consoleLines(t, m.view())
 	joined := strings.Join(logs, "\n")
 	if !strings.Contains(joined, "Broker logs") || !strings.Contains(joined, "client failed authentication") {
 		t.Errorf("the logs window should be on the console background: %q", logs)

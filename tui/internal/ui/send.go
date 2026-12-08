@@ -5,8 +5,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
 	"github.com/dlawregiets/beetty/tui/internal/feed"
@@ -79,11 +79,8 @@ func (m Model) handleComposeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	switch msg.Type {
-	case tea.KeyRunes:
-		m.composeText += string(msg.Runes)
-	case tea.KeySpace:
-		m.composeText += " "
+	if text := msg.Key().Text; text != "" {
+		m.composeText += text
 	}
 	return m, nil
 }

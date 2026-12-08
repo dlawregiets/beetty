@@ -15,7 +15,7 @@ func TestPrintLicensesListsBeettyAndModuleLicenses(t *testing.T) {
 		"Go standard library",
 		"github.com/eclipse/paho.mqtt.golang",
 		"Eclipse Distribution License",
-		"github.com/charmbracelet/bubbletea",
+		"charm.land/bubbletea/v2",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("--licenses output is missing %q", want)

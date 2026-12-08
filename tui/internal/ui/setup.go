@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
 	"github.com/dlawregiets/beetty/tui/internal/feed"
@@ -240,7 +240,7 @@ func (m Model) handleBrokerEntryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "shift+tab", "up":
 		m.brokerEntryFocus = (m.brokerEntryFocus + entryFieldCount - 1) % entryFieldCount
 		return m, nil
-	case " ":
+	case "space":
 		if m.brokerEntryFocus == entryClean {
 			m.brokerEntryFields[entryClean].value = yesNo(m.brokerEntryFields[entryClean].value != "y")
 			return m, nil
@@ -256,10 +256,10 @@ func (m Model) handleBrokerEntryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Bubble Tea batches fast typing and pastes into one KeyMsg, so accept
-	// every rune rather than only single-character messages.
-	if msg.Type == tea.KeyRunes {
-		m.brokerEntryFields[m.brokerEntryFocus].value += string(msg.Runes)
+	// Bubble Tea delivers typed text, fast typing and pastes in one message,
+	// so accept every rune rather than only single-character messages.
+	if text := msg.Key().Text; text != "" {
+		m.brokerEntryFields[m.brokerEntryFocus].value += text
 	}
 	return m, nil
 }
@@ -404,7 +404,7 @@ func (m Model) handleTopicKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// The broker field is a picker, not text.
 	if m.topicFocus == topicBroker {
 		switch key {
-		case " ", "right":
+		case "space", "right":
 			m.cycleTopicBroker(1)
 		case "left":
 			m.cycleTopicBroker(-1)
@@ -413,7 +413,7 @@ func (m Model) handleTopicKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch key {
-	case " ":
+	case "space":
 		if m.topicFocus == topicNotify || m.topicFocus == topicSend {
 			m.topicFields[m.topicFocus].value = yesNo(m.topicFields[m.topicFocus].value != "y")
 			return m, nil
@@ -429,8 +429,8 @@ func (m Model) handleTopicKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if msg.Type == tea.KeyRunes {
-		m.topicFields[m.topicFocus].value += string(msg.Runes)
+	if text := msg.Key().Text; text != "" {
+		m.topicFields[m.topicFocus].value += text
 	}
 	return m, nil
 }

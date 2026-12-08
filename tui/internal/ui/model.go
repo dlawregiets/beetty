@@ -2,14 +2,15 @@ package ui
 
 import (
 	"io"
+	"maps"
 	"os"
 	"runtime/debug"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
 	"github.com/dlawregiets/beetty/tui/internal/feed"
@@ -244,7 +245,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case m.composing:
 			return m.handleComposeKey(msg)
@@ -257,11 +258,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.handleKey(msg)
 
+	case tea.PasteMsg:
+		// Bracketed paste is its own message in bubbletea v2; the text screens
+		// take it as typed input.
+		return m.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: msg.Content})
+
 	case StateMsg:
 		conns := make(map[string]connState, len(m.conns)+1)
-		for id, state := range m.conns {
-			conns[id] = state
-		}
+		maps.Copy(conns, m.conns)
 		conns[msg.Broker] = connState{state: msg.State, err: msg.Err}
 		m.conns = conns
 		if m.States != nil {
@@ -351,8 +355,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.cursor = 0
 			}
 		default:
-			if msg.Type == tea.KeyRunes {
-				m.filter += string(msg.Runes)
+			if text := msg.Key().Text; text != "" {
+				m.filter += text
 				m.cursor = 0
 			}
 		}
@@ -542,8 +546,15 @@ func sameIDs(a, b []string) bool {
 	return true
 }
 
-// View renders the whole screen.
-func (m Model) View() string {
+// View implements tea.Model; the screen is drawn full-window.
+func (m Model) View() tea.View {
+	view := tea.NewView(m.view())
+	view.AltScreen = true
+	return view
+}
+
+// view renders the whole screen.
+func (m Model) view() string {
 	if m.quitting {
 		return ""
 	}
@@ -648,21 +659,15 @@ func (m Model) renderPanes(width, height int) string {
 		bar := m.renderTopicBar(width)
 		if bar == "" {
 			// Nothing to list or open: one dialog across the whole screen.
-			return lipgloss.Place(width, max(12, height), lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
+			return lipgloss.Place(width, max(12, height), lipgloss.Center, lipgloss.Center, m.renderEmpty())
 		}
 		// Keep the topic bar, so an empty view can still be switched away from.
 		room := max(8, height-lipgloss.Height(bar)-2)
-		return bar + "\n\n" + lipgloss.Place(width, room, lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
+		return bar + "\n\n" + lipgloss.Place(width, room, lipgloss.Center, lipgloss.Center, m.renderEmpty())
 	}
 	wide := width >= 100
 	if wide {
-		listWidth := width * 40 / 100
-		if listWidth < 36 {
-			listWidth = 36
-		}
-		if listWidth > 72 {
-			listWidth = 72
-		}
+		listWidth := min(max(width*40/100, 36), 72)
 		detailWidth := width - listWidth - 3
 		list := lipgloss.NewStyle().Width(listWidth).MaxHeight(height).Render(m.renderListColumn(listWidth, height))
 		separator := lipgloss.NewStyle().Foreground(palette.Subtle).Render(" │ ")
@@ -679,10 +684,10 @@ func (m Model) renderPanes(width, height int) string {
 func (m Model) renderListColumn(width, height int) string {
 	bar := m.renderTopicBar(width)
 	if bar == "" {
-		return m.renderList(width)
+		return m.renderList(width, height)
 	}
 	room := max(1, height-lipgloss.Height(bar)-2)
-	return bar + "\n\n" + lipgloss.NewStyle().MaxHeight(room).Render(m.renderList(width))
+	return bar + "\n\n" + m.renderList(width, room)
 }
 
 // renderTopicBar draws the topic chips above the message list: "All" first,
@@ -713,13 +718,14 @@ func (m Model) renderTopicBar(width int) string {
 	return wrapChips(chips, width, " ")
 }
 
-func (m Model) renderList(width int) string {
+func (m Model) renderList(width, height int) string {
 	visible := m.visible()
 	if len(visible) == 0 {
-		return m.renderEmpty(width)
+		return m.renderEmpty()
 	}
 
 	var blocks []string
+	cursorBlock := 0
 	lastDay := ""
 	for index, message := range visible {
 		day := feed.DayLabel(m.Now(), message.ReceivedAt)
@@ -730,24 +736,56 @@ func (m Model) renderList(width int) string {
 			blocks = append(blocks, dayHeading(day, width))
 			lastDay = day
 		}
+		if index == m.cursor {
+			cursorBlock = len(blocks)
+		}
 		blocks = append(blocks, m.renderRow(message, index == m.cursor, width))
 		blocks = append(blocks, "")
 	}
-	return strings.Join(blocks, "\n")
+	return visibleBlocks(blocks, cursorBlock, height)
+}
+
+// visibleBlocks joins the blocks and, when they are taller than height, starts
+// the window at the block boundary that keeps the cursor block on screen. The
+// list keeps no scroll offset of its own: the window follows the cursor.
+func visibleBlocks(blocks []string, cursor, height int) string {
+	starts := make([]int, len(blocks))
+	lines := 0
+	for index, block := range blocks {
+		starts[index] = lines
+		lines += strings.Count(block, "\n") + 1
+	}
+	if height <= 0 || lines <= height {
+		return strings.Join(blocks, "\n")
+	}
+
+	// Anchor the cursor block at the bottom of the window, then drop the
+	// block the window would cut in half.
+	offset := starts[cursor] + strings.Count(blocks[cursor], "\n") + 1 - height
+	first := 0
+	for index, start := range starts {
+		if start >= offset {
+			first = index
+			break
+		}
+	}
+
+	rows := strings.Split(strings.Join(blocks, "\n"), "\n")[starts[first]:]
+	if len(rows) > height {
+		rows = rows[:height]
+	}
+	return strings.Join(rows, "\n")
 }
 
 // dayHeading draws the small-caps day label followed by a hairline.
 func dayHeading(day string, width int) string {
 	label := st.label.Render(day)
-	fill := width - lipgloss.Width(label) - 2
-	if fill < 0 {
-		fill = 0
-	}
+	fill := max(width-lipgloss.Width(label)-2, 0)
 	return label + " " + lipgloss.NewStyle().Foreground(palette.Subtle).Render(strings.Repeat("─", fill))
 }
 
 // renderEmpty centres the empty-feed state.
-func (m Model) renderEmpty(width int) string {
+func (m Model) renderEmpty() string {
 	title := "Listening for messages"
 	body, _, _ := m.connSummary()
 	if len(m.topics) == 0 {
@@ -790,10 +828,7 @@ func (m Model) renderRow(message feed.Message, selected bool, width int) string 
 	time := muted.Render(message.ReceivedAt.Format("15:04"))
 	titleWidth := max(10, width-markerWidth-lipgloss.Width(time)-2)
 	titleText := titleStyle.Render(truncate(title, titleWidth))
-	gap := width - markerWidth - lipgloss.Width(titleText) - lipgloss.Width(time) - 1
-	if gap < 1 {
-		gap = 1
-	}
+	gap := max(width-markerWidth-lipgloss.Width(titleText)-lipgloss.Width(time)-1, 1)
 	first := marker + titleText + strings.Repeat(" ", gap) + time
 
 	label := accent.Render(readMark(message.Read) + " " + truncate(message.TopicLabel, max(8, width/3)))
@@ -986,7 +1021,7 @@ func matchTopic(topics []config.Topic, topic string) (config.Topic, bool) {
 
 func specificity(filter string) int {
 	score := 0
-	for _, part := range strings.Split(filter, "/") {
+	for part := range strings.SplitSeq(filter, "/") {
 		switch part {
 		case "#":
 			// Multi-level wildcard: matches, but is the least specific. It
@@ -1016,11 +1051,4 @@ func topicMatches(filter, topic string) bool {
 		}
 	}
 	return len(f) == len(t)
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

@@ -27,7 +27,7 @@ import (
 	"strings"
 	"syscall"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/gen2brain/beeep"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
@@ -217,7 +217,7 @@ func runTUI(path string) int {
 		}
 	}
 
-	program := tea.NewProgram(model, tea.WithAltScreen())
+	program := tea.NewProgram(model)
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "beetty: %v\n", err)
 		return 1
@@ -240,7 +240,7 @@ func runTUIWith(cfg config.Config, broker ui.BrokerBridge) int {
 	model.Publish = brokers.Publish
 	model.Notify = desktopNotify
 
-	program := tea.NewProgram(model, tea.WithAltScreen())
+	program := tea.NewProgram(model)
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "beetty: %v\n", err)
 		return 1
