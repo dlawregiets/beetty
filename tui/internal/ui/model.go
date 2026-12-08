@@ -659,11 +659,11 @@ func (m Model) renderPanes(width, height int) string {
 		bar := m.renderTopicBar(width)
 		if bar == "" {
 			// Nothing to list or open: one dialog across the whole screen.
-			return lipgloss.Place(width, max(12, height), lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
+			return lipgloss.Place(width, max(12, height), lipgloss.Center, lipgloss.Center, m.renderEmpty())
 		}
 		// Keep the topic bar, so an empty view can still be switched away from.
 		room := max(8, height-lipgloss.Height(bar)-2)
-		return bar + "\n\n" + lipgloss.Place(width, room, lipgloss.Center, lipgloss.Center, m.renderEmpty(width))
+		return bar + "\n\n" + lipgloss.Place(width, room, lipgloss.Center, lipgloss.Center, m.renderEmpty())
 	}
 	wide := width >= 100
 	if wide {
@@ -684,10 +684,10 @@ func (m Model) renderPanes(width, height int) string {
 func (m Model) renderListColumn(width, height int) string {
 	bar := m.renderTopicBar(width)
 	if bar == "" {
-		return m.renderList(width)
+		return m.renderList(width, height)
 	}
 	room := max(1, height-lipgloss.Height(bar)-2)
-	return bar + "\n\n" + lipgloss.NewStyle().MaxHeight(room).Render(m.renderList(width))
+	return bar + "\n\n" + m.renderList(width, room)
 }
 
 // renderTopicBar draws the topic chips above the message list: "All" first,
@@ -718,13 +718,14 @@ func (m Model) renderTopicBar(width int) string {
 	return wrapChips(chips, width, " ")
 }
 
-func (m Model) renderList(width int) string {
+func (m Model) renderList(width, height int) string {
 	visible := m.visible()
 	if len(visible) == 0 {
-		return m.renderEmpty(width)
+		return m.renderEmpty()
 	}
 
 	var blocks []string
+	cursorBlock := 0
 	lastDay := ""
 	for index, message := range visible {
 		day := feed.DayLabel(m.Now(), message.ReceivedAt)
@@ -735,10 +736,45 @@ func (m Model) renderList(width int) string {
 			blocks = append(blocks, dayHeading(day, width))
 			lastDay = day
 		}
+		if index == m.cursor {
+			cursorBlock = len(blocks)
+		}
 		blocks = append(blocks, m.renderRow(message, index == m.cursor, width))
 		blocks = append(blocks, "")
 	}
-	return strings.Join(blocks, "\n")
+	return visibleBlocks(blocks, cursorBlock, height)
+}
+
+// visibleBlocks joins the blocks and, when they are taller than height, starts
+// the window at the block boundary that keeps the cursor block on screen. The
+// list keeps no scroll offset of its own: the window follows the cursor.
+func visibleBlocks(blocks []string, cursor, height int) string {
+	starts := make([]int, len(blocks))
+	lines := 0
+	for index, block := range blocks {
+		starts[index] = lines
+		lines += strings.Count(block, "\n") + 1
+	}
+	if height <= 0 || lines <= height {
+		return strings.Join(blocks, "\n")
+	}
+
+	// Anchor the cursor block at the bottom of the window, then drop the
+	// block the window would cut in half.
+	offset := starts[cursor] + strings.Count(blocks[cursor], "\n") + 1 - height
+	first := 0
+	for index, start := range starts {
+		if start >= offset {
+			first = index
+			break
+		}
+	}
+
+	rows := strings.Split(strings.Join(blocks, "\n"), "\n")[starts[first]:]
+	if len(rows) > height {
+		rows = rows[:height]
+	}
+	return strings.Join(rows, "\n")
 }
 
 // dayHeading draws the small-caps day label followed by a hairline.
@@ -749,7 +785,7 @@ func dayHeading(day string, width int) string {
 }
 
 // renderEmpty centres the empty-feed state.
-func (m Model) renderEmpty(width int) string {
+func (m Model) renderEmpty() string {
 	title := "Listening for messages"
 	body, _, _ := m.connSummary()
 	if len(m.topics) == 0 {

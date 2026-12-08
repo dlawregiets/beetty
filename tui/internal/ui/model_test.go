@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -188,6 +189,28 @@ func TestNavigationAndDetail(t *testing.T) {
 	m = mustUpdate(t, m, special(tea.KeyEsc))
 	if m.detail {
 		t.Error("esc should leave the detail view")
+	}
+}
+
+func TestListScrollsToKeepTheSelectedRowVisible(t *testing.T) {
+	m := mustUpdate(t, newTestModel(t), tea.WindowSizeMsg{Width: 80, Height: 12})
+	for i := range 30 {
+		m = send(t, m, mqtt.Event{Broker: "default", Topic: "beetty/share", Payload: envPayload("beetty-other", fmt.Sprintf("message %02d", i)), At: m.Now()})
+	}
+
+	m = mustUpdate(t, m, key("G"))
+	selected, ok := m.Selected()
+	if !ok {
+		t.Fatal("G should select the last message")
+	}
+	title, _ := rowText(selected)
+	view := plain(m.view())
+	if !strings.Contains(view, title) {
+		t.Errorf("the selected row %q must stay on screen:\n%s", title, view)
+	}
+	first, _ := rowText(m.visible()[0])
+	if strings.Contains(view, first) {
+		t.Errorf("the list should have scrolled the first row %q off screen:\n%s", first, view)
 	}
 }
 
