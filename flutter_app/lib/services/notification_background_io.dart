@@ -1,8 +1,10 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:path/path.dart' as p;
 
-import '../core/storage_io.dart';
 import '../data/database.dart';
 
 /// Runs in the notification plugin's background isolate when the user taps
@@ -14,7 +16,7 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
   if (messageId == null || messageId.isEmpty) return;
   WidgetsFlutterBinding.ensureInitialized();
 
-  final file = await beettyDatabaseFile();
+  final file = _databaseFile();
   if (!await file.exists()) return;
   final database = AppDatabase(NativeDatabase.createInBackground(file));
   try {
@@ -22,4 +24,19 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
   } finally {
     await database.close();
   }
+}
+
+/// The background engine has no path_provider plugin, so this path must come
+/// from dart:io. `Directory.systemTemp` is the app's cache directory; its
+/// parent is the app data directory, which carries the `.debug` suffix.
+File _databaseFile() {
+  if (Platform.isAndroid) {
+    return File(
+      p.join(Directory.systemTemp.parent.path, 'databases', 'beetty.db'),
+    );
+  }
+  final home = Platform.environment['HOME'] ?? '';
+  return File(
+    p.join(home, 'Library', 'Application Support', 'Beetty', 'beetty.db'),
+  );
 }
