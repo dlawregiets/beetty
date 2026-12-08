@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
-func luminance(color lipgloss.Color) float64 {
+func luminance(color hexColor) float64 {
 	hex := strings.TrimPrefix(string(color), "#")
 	if len(hex) != 6 {
 		return 0
@@ -28,7 +28,7 @@ func luminance(color lipgloss.Color) float64 {
 	return 0.2126*channel(0) + 0.7152*channel(2) + 0.0722*channel(4)
 }
 
-func contrast(a, b lipgloss.Color) float64 {
+func contrast(a, b hexColor) float64 {
 	la, lb := luminance(a), luminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -37,12 +37,12 @@ func contrast(a, b lipgloss.Color) float64 {
 }
 
 // onTerminal stands in for a typical dark terminal background.
-const onTerminal = lipgloss.Color("#14232B")
+const onTerminal = hexColor("#14232B")
 
 func TestPaletteContrast(t *testing.T) {
 	checks := []struct {
 		name   string
-		fg, bg lipgloss.Color
+		fg, bg hexColor
 		min    float64
 	}{
 		// WCAG AA for normal text on cards and the status bar.
@@ -62,10 +62,10 @@ func TestPaletteContrast(t *testing.T) {
 		{"muted", palette.Muted, onTerminal, 4.5},
 		{"error", palette.Error, onTerminal, 4.5},
 	}
-	for _, color := range []lipgloss.Color{palette.Pink, palette.Cyan, palette.Special, palette.Yellow, palette.Lavender, palette.Orange} {
+	for _, color := range []hexColor{palette.Pink, palette.Cyan, palette.Special, palette.Yellow, palette.Lavender, palette.Orange} {
 		checks = append(checks, struct {
 			name   string
-			fg, bg lipgloss.Color
+			fg, bg hexColor
 			min    float64
 		}{"topic " + string(color), color, onTerminal, 4.5})
 	}
@@ -109,8 +109,8 @@ func TestPanelAndBarStylesCarryTheirBackground(t *testing.T) {
 
 func TestThemeKeyNoLongerDoesAnything(t *testing.T) {
 	m := newTestModel(t)
-	before := m.View()
-	if after := mustUpdate(t, m, key("t")).View(); after != before {
+	before := m.view()
+	if after := mustUpdate(t, m, key("t")).view(); after != before {
 		t.Error("t should not change the view")
 	}
 }

@@ -4,26 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
 )
 
-// withTrueColor forces a colour-capable profile so background escapes are
-// emitted, restoring the previous profile afterwards.
-func withTrueColor(t *testing.T) {
-	t.Helper()
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
-}
-
 func TestPaintBackgroundSurvivesNestedResets(t *testing.T) {
-	withTrueColor(t)
-
 	m := newTestModel(t)
 	m = mustUpdate(t, m, key("c")) // configuration screen
 
-	view := m.View()
+	view := m.view()
 	probe := lipgloss.NewStyle().Background(palette.Card).Render("x")
 	prefix := probe[:strings.Index(probe, "x")]
 	if prefix == "" {
@@ -31,7 +19,7 @@ func TestPaintBackgroundSurvivesNestedResets(t *testing.T) {
 	}
 
 	var panelLines int
-	for _, line := range strings.Split(view, "\n") {
+	for line := range strings.SplitSeq(view, "\n") {
 		if !strings.Contains(line, prefix) {
 			continue
 		}
@@ -48,7 +36,6 @@ func TestPaintBackgroundSurvivesNestedResets(t *testing.T) {
 }
 
 func TestPaintBackgroundFillsLineWidth(t *testing.T) {
-	withTrueColor(t)
 	block := "ab\nlonger line"
 	painted := paintBackground(block, palette.Card)
 	lines := strings.Split(painted, "\n")
@@ -58,16 +45,5 @@ func TestPaintBackgroundFillsLineWidth(t *testing.T) {
 	// Every line is padded to the widest line.
 	if lipgloss.Width(lines[0]) != lipgloss.Width(lines[1]) {
 		t.Errorf("lines not padded equally: %d vs %d", lipgloss.Width(lines[0]), lipgloss.Width(lines[1]))
-	}
-}
-
-func TestPaintBackgroundIsNoOpWithoutColour(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.Ascii)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
-
-	const block = "plain text"
-	if got := paintBackground(block, palette.Card); got != block {
-		t.Errorf("ascii profile should leave the block untouched, got %q", got)
 	}
 }

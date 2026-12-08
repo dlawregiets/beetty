@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/config"
 )
@@ -43,7 +43,7 @@ func clearFocusedField(m Model, t *testing.T) Model {
 		count = len(m.brokerEntryFields[m.brokerEntryFocus].value)
 	}
 	for i := 0; i < count; i++ {
-		m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyBackspace})
+		m = mustUpdate(t, m, special(tea.KeyBackspace))
 	}
 	return m
 }
@@ -51,7 +51,7 @@ func clearFocusedField(m Model, t *testing.T) Model {
 func focusTopics(m Model, t *testing.T) Model {
 	t.Helper()
 	for !m.topicsFocused {
-		m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+		m = mustUpdate(t, m, special(tea.KeyTab))
 	}
 	return m
 }
@@ -64,7 +64,7 @@ func TestSetupListsEveryConfiguredTopic(t *testing.T) {
 	}
 	m, _ := setupModel(t, cfg)
 
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"Topics (2)", "beetty/share", "opencode/#", "Shared", "Ops", "qos 2"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("setup view missing %q\n%s", want, view)
@@ -74,7 +74,7 @@ func TestSetupListsEveryConfiguredTopic(t *testing.T) {
 
 func TestSetupStartsFromDefaults(t *testing.T) {
 	m, _ := setupModel(t, config.Default())
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"Brokers and topics", "Brokers (1)", "Default", "mqtt://localhost:1883", "Topics (1)", "beetty/#", "ctrl+s save"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("setup view missing %q\n%s", want, view)
@@ -86,41 +86,41 @@ func TestSetupAppliesBrokerAndEditedTopic(t *testing.T) {
 	m, applied := setupModel(t, config.Default())
 
 	// The broker list has focus first; enter edits the default broker.
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	if !m.editingBrokerEntry {
 		t.Fatal("enter on a broker should open the broker editor")
 	}
 	m = focusBrokerField(t, m, entryURL)
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "mqtt://broker.local:1883")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	m = typeText(m, t, "doug")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	m = typeText(m, t, "hunter2")
-	if strings.Contains(plain(m.View()), "hunter2") {
+	if strings.Contains(plain(m.view()), "hunter2") {
 		t.Error("password should be masked")
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS}) // save broker
+	m = mustUpdate(t, m, ctrl('s')) // save broker
 	if m.editingBrokerEntry {
 		t.Fatalf("broker editor should close: %v", m.brokerEntryErr)
 	}
 
 	// Edit the single topic.
 	m = focusTopics(m, t)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	if !m.editingTopic {
 		t.Fatal("enter on a topic should open the editor")
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab}) // filter field
+	m = mustUpdate(t, m, special(tea.KeyTab)) // filter field
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "opencode/#")
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS}) // save topic
+	next, _ := m.Update(ctrl('s')) // save topic
 	m = next.(Model)
 	if m.editingTopic {
 		t.Fatalf("topic editor should close: %v", m.topicErr)
 	}
 
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS}) // save config
+	next, _ = m.Update(ctrl('s')) // save config
 	m = next.(Model)
 	if m.setup {
 		t.Fatalf("setup should close: %v", m.setupErr)
@@ -148,10 +148,10 @@ func TestSetupAddsAndDeletesTopics(t *testing.T) {
 	if !m.editingTopic {
 		t.Fatal("a should open the add-topic editor")
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab}) // filter
+	m = mustUpdate(t, m, special(tea.KeyTab)) // filter
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "opencode/#")
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if len(m.topicsDraft) != 2 {
 		t.Fatalf("expected two topics, got %d", len(m.topicsDraft))
@@ -163,7 +163,7 @@ func TestSetupAddsAndDeletesTopics(t *testing.T) {
 		t.Fatalf("expected one topic after delete, got %d", len(m.topicsDraft))
 	}
 
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ = m.Update(ctrl('s'))
 	m = next.(Model)
 	if len(applied.Topics) != 1 || applied.Topics[0].Filter != "beetty/#" {
 		t.Errorf("applied topics = %+v", applied.Topics)
@@ -177,7 +177,7 @@ func TestSetupRequiresAtLeastOneTopic(t *testing.T) {
 	if len(m.topicsDraft) != 0 {
 		t.Fatalf("expected the topic to be deleted, got %d", len(m.topicsDraft))
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if !m.setup || !strings.Contains(m.setupErr, "at least one topic") {
 		t.Errorf("empty topic list should block saving, got %q", m.setupErr)
@@ -191,10 +191,10 @@ func TestTopicEditorRejectsDuplicatesAndBadQoS(t *testing.T) {
 
 	m = focusTopics(m, t)
 	m = mustUpdate(t, m, key("a"))
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab}) // filter
+	m = mustUpdate(t, m, special(tea.KeyTab)) // filter
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "other/#") // duplicate of the second topic
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if !strings.Contains(m.topicErr, "already uses") {
 		t.Errorf("duplicate filter should be rejected, got %q", m.topicErr)
@@ -205,7 +205,7 @@ func TestTopicEditorRejectsDuplicatesAndBadQoS(t *testing.T) {
 	m = focusTopicField(t, m, topicQoS)
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "9")
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ = m.Update(ctrl('s'))
 	m = next.(Model)
 	if !strings.Contains(m.topicErr, "QoS") {
 		t.Errorf("qos 9 should be rejected, got %q", m.topicErr)
@@ -219,11 +219,11 @@ func TestEditingTopicKeepsTemplates(t *testing.T) {
 
 	m, _ := setupModel(t, cfg)
 	m = focusTopics(m, t)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	m = clearFocusedField(m, t)
 	m = typeText(m, t, "renamed/#")
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 
 	if m.topicsDraft[0].TemplateTitle == nil || *m.topicsDraft[0].TemplateTitle != tmpl {
@@ -236,22 +236,22 @@ func TestEditingTopicKeepsTemplates(t *testing.T) {
 
 func TestSetupAcceptsPastedText(t *testing.T) {
 	m, _ := setupModel(t, config.Default())
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	m = focusBrokerField(t, m, entryURL)
 	m = clearFocusedField(m, t)
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("mqtt://pasted.local:1883")})
+	next, _ := m.Update(key("mqtt://pasted.local:1883"))
 	m = next.(Model)
 	if m.brokerEntryFields[entryURL].value != "mqtt://pasted.local:1883" {
 		t.Errorf("pasted broker = %q", m.brokerEntryFields[entryURL].value)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = mustUpdate(t, m, special(tea.KeyEsc))
 
 	// Same for the topic editor's filter field.
 	m = focusTopics(m, t)
 	m = mustUpdate(t, m, key("a"))
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	m = clearFocusedField(m, t)
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted/#")})
+	next, _ = m.Update(key("pasted/#"))
 	m = next.(Model)
 	if m.topicFields[topicFilter].value != "pasted/#" {
 		t.Errorf("pasted filter = %q", m.topicFields[topicFilter].value)
@@ -260,22 +260,22 @@ func TestSetupAcceptsPastedText(t *testing.T) {
 
 func TestSetupValidatesBroker(t *testing.T) {
 	m, _ := setupModel(t, config.Default())
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	m = focusBrokerField(t, m, entryURL)
 	m = clearFocusedField(m, t)
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if m.brokerEntryErr != "Broker URL is required" {
 		t.Errorf("empty broker should be rejected, got %q", m.brokerEntryErr)
 	}
 
 	m = typeText(m, t, "http://nope")
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ = m.Update(ctrl('s'))
 	m = next.(Model)
 	if !strings.Contains(m.brokerEntryErr, "unsupported broker scheme") {
 		t.Errorf("non-mqtt scheme should be rejected, got %q", m.brokerEntryErr)
 	}
-	if !strings.Contains(plain(m.View()), "unsupported broker scheme") {
+	if !strings.Contains(plain(m.view()), "unsupported broker scheme") {
 		t.Error("the broker editor should show its error")
 	}
 }
@@ -283,7 +283,7 @@ func TestSetupValidatesBroker(t *testing.T) {
 func TestSetupReportsApplyFailure(t *testing.T) {
 	m, _ := setupModel(t, config.Default())
 	m.OnApply = func(config.Config) error { return errTest }
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	m = next.(Model)
 	if !m.setup || !strings.Contains(m.setupErr, "cannot write") {
 		t.Errorf("apply error should keep the screen open with a message, got %q", m.setupErr)
@@ -305,7 +305,7 @@ func TestConfigureKeyOpensPrefilledSetup(t *testing.T) {
 		t.Errorf("topics draft = %d, want %d", len(m.topicsDraft), len(m.cfg.Topics))
 	}
 
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = mustUpdate(t, m, special(tea.KeyEsc))
 	if m.setup {
 		t.Error("esc should return to the feed when configured")
 	}

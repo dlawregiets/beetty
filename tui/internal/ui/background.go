@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // paintBackground repaints a rendered block with a solid background.
@@ -13,7 +13,7 @@ import (
 // nested style — after that the line falls back to the terminal's background
 // and looks striped. This re-applies the background prefix after every reset
 // and pads each line to the block width so the whole panel is filled.
-func paintBackground(block string, background lipgloss.Color) string {
+func paintBackground(block string, background hexColor) string {
 	if background == "" || block == "" {
 		return block
 	}
@@ -52,7 +52,7 @@ func paintBackground(block string, background lipgloss.Color) string {
 // another colour is set.
 type panelBox struct {
 	style      lipgloss.Style
-	background lipgloss.Color
+	background hexColor
 }
 
 // Render draws the content inside the panel, background included.

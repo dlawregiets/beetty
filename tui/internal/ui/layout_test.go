@@ -4,15 +4,15 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/feed"
 	"github.com/dlawregiets/beetty/tui/internal/mqtt"
 )
 
 func viewLines(m Model) []string {
-	return strings.Split(plain(m.View()), "\n")
+	return strings.Split(plain(m.view()), "\n")
 }
 
 func TestFooterIsPinnedToTheBottom(t *testing.T) {
@@ -97,11 +97,11 @@ func TestSetupTopicColumnsLineUp(t *testing.T) {
 	m = mustUpdate(t, m, key("c"))
 	column := -1
 	for _, line := range viewLines(m) {
-		index := strings.Index(line, "qos ")
-		if index < 0 {
+		before, _, ok := strings.Cut(line, "qos ")
+		if !ok {
 			continue
 		}
-		width := lipgloss.Width(line[:index])
+		width := lipgloss.Width(before)
 		if column >= 0 && width != column {
 			t.Errorf("qos column at %d, want %d: %q", width, column, line)
 		}
@@ -115,11 +115,11 @@ func TestSetupTopicColumnsLineUp(t *testing.T) {
 func TestBrokerScreensShowKeyHintsOnce(t *testing.T) {
 	m := brokerModel(t, newFakeBroker())
 	m = mustUpdate(t, m, key("b"))
-	if got := strings.Count(plain(m.View()), "l logs"); got != 1 {
+	if got := strings.Count(plain(m.view()), "l logs"); got != 1 {
 		t.Errorf("broker status shows its hints %d times, want once", got)
 	}
 	m = mustUpdate(t, m, key("l"))
-	if got := strings.Count(plain(m.View()), "esc back"); got != 1 {
+	if got := strings.Count(plain(m.view()), "esc back"); got != 1 {
 		t.Errorf("broker logs shows its hints %d times, want once", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestRowsAreCompactAndSelectionIsMarkedOnEveryLine(t *testing.T) {
 func TestFooterStaysPinnedWhenFiltering(t *testing.T) {
 	m := newTestModel(t)
 	m = mustUpdate(t, m, key("/"))
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	m = mustUpdate(t, m, key("x"))
 	lines := viewLines(m)
 	if len(lines) != 40 || !strings.Contains(lines[39], "q quit") {
 		t.Errorf("filtering should keep the footer on the last line (%d lines)", len(lines))
@@ -203,7 +203,7 @@ func TestStatusBarFitsNarrowTerminals(t *testing.T) {
 }
 
 func TestEmptyFeedIsOneCentredDialog(t *testing.T) {
-	view := plain(newTestModel(t).View())
+	view := plain(newTestModel(t).view())
 	if !strings.Contains(view, "Listening for messages") {
 		t.Fatalf("empty feed should say it is listening:\n%s", view)
 	}

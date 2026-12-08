@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -235,9 +236,7 @@ func Save(path string, c Config) error {
 		return err
 	}
 	delete(doc, "broker")
-	for key, value := range fields {
-		doc[key] = value
-	}
+	maps.Copy(doc, fields)
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return err

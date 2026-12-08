@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/glamour"
 	glamouransi "github.com/charmbracelet/glamour/ansi"
 	"github.com/charmbracelet/glamour/styles"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // renderers caches glamour renderers per wrap width; building one parses the
@@ -50,7 +49,7 @@ func markdownStyle() glamouransi.StyleConfig {
 	return style
 }
 
-func colorRef(color lipgloss.Color) *string {
+func colorRef(color hexColor) *string {
 	value := string(color)
 	return &value
 }

@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"hash/fnv"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // topicColor gives each topic a bright accent: well-known prefixes get fixed
 // colours and the rest hash into the palette.
-func topicColor(topic string) lipgloss.Color {
+func topicColor(topic string) hexColor {
 	switch {
 	case hasPrefix(topic, "opencode"):
 		return palette.Pink
@@ -18,7 +18,7 @@ func topicColor(topic string) lipgloss.Color {
 	case hasPrefix(topic, "home/"):
 		return palette.Special
 	}
-	colors := []lipgloss.Color{palette.Pink, palette.Cyan, palette.Special, palette.Yellow, palette.Lavender, palette.Orange}
+	colors := []hexColor{palette.Pink, palette.Cyan, palette.Special, palette.Yellow, palette.Lavender, palette.Orange}
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(topic))
 	return colors[int(h.Sum32())%len(colors)]
@@ -28,7 +28,7 @@ func hasPrefix(s, prefix string) bool {
 	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }
 
-func connectionColor(state string) lipgloss.Color {
+func connectionColor(state string) hexColor {
 	switch state {
 	case "Connected":
 		return palette.Special

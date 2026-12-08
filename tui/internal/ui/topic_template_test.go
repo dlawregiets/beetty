@@ -3,8 +3,6 @@ package ui
 import (
 	"strings"
 	"testing"
-
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestTopicEditorEditsTemplates(t *testing.T) {
@@ -14,7 +12,7 @@ func TestTopicEditorEditsTemplates(t *testing.T) {
 	m = typeText(m, t, `{{title | upper}}`)
 	m = focusTopicField(t, m, topicBodyTemplate)
 	m = typeText(m, t, `{{body | truncate(20)}}`)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 	if m.editingTopic {
 		t.Fatalf("saving templates should close the editor: %s", m.topicErr)
 	}
@@ -35,7 +33,7 @@ func TestTopicEditorShowsTemplatesAndClearsThem(t *testing.T) {
 	cfg.Topics[0].TemplateBody = &body
 	m, _ := editTopic(t, cfg)
 
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"Title template", "Body template", "{{title}}", "{{body}}"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("topic editor missing %q\n%s", want, view)
@@ -47,7 +45,7 @@ func TestTopicEditorShowsTemplatesAndClearsThem(t *testing.T) {
 	m = clearFocusedField(m, t)
 	m = focusTopicField(t, m, topicBodyTemplate)
 	m = clearFocusedField(m, t)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 	topic := m.topicsDraft[0]
 	if topic.TemplateTitle != nil || topic.TemplateBody != nil {
 		t.Errorf("cleared templates should be absent: %v / %v", topic.TemplateTitle, topic.TemplateBody)
@@ -58,7 +56,7 @@ func TestTopicEditorRejectsBrokenTemplate(t *testing.T) {
 	m, _ := editTopic(t, testConfig())
 	m = focusTopicField(t, m, topicBodyTemplate)
 	m = typeText(m, t, `{{body | nope}}`)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = mustUpdate(t, m, ctrl('s'))
 
 	if !m.editingTopic {
 		t.Fatal("a broken template should not save")
@@ -79,8 +77,8 @@ func TestTopicTemplatesRoundTripIntoTheFeed(t *testing.T) {
 	m = typeText(m, t, `{{title | upper}}`)
 	m = focusTopicField(t, m, topicBodyTemplate)
 	m = typeText(m, t, `{{body}}`)
-	saved := mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
-	final := mustUpdate(t, saved, tea.KeyMsg{Type: tea.KeyCtrlS})
+	saved := mustUpdate(t, m, ctrl('s'))
+	final := mustUpdate(t, saved, ctrl('s'))
 
 	if !final.configured || len(applied.Topics) == 0 {
 		t.Fatal("ctrl+s should apply the config")

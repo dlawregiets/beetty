@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/server"
 )
@@ -103,7 +103,7 @@ func (m Model) handleACLRuleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	if m.brokerACLFocus == aclFieldAccess {
 		switch key {
-		case " ", "right", "l":
+		case "space", "right", "l":
 			m.brokerACLAccess = cycleAccess(m.brokerACLAccess, 1)
 		case "left", "h":
 			m.brokerACLAccess = cycleAccess(m.brokerACLAccess, -1)
@@ -117,10 +117,8 @@ func (m Model) handleACLRuleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			_, size := utf8.DecodeLastRuneInString(m.brokerACLFilter)
 			m.brokerACLFilter = m.brokerACLFilter[:len(m.brokerACLFilter)-size]
 		}
-	case msg.Type == tea.KeyRunes:
-		m.brokerACLFilter += string(msg.Runes)
-	case msg.Type == tea.KeySpace:
-		m.brokerACLFilter += " "
+	case msg.Key().Text != "":
+		m.brokerACLFilter += msg.Key().Text
 	}
 	return m, nil
 }

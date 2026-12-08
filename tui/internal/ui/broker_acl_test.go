@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dlawregiets/beetty/tui/internal/server"
 )
@@ -29,10 +29,10 @@ func openUser(t *testing.T, bridge *fakeBroker, index int) Model {
 	m = mustUpdate(t, m, key("b"))
 	m = mustUpdate(t, m, key("e"))
 	for !m.brokerUsersFocused {
-		m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+		m = mustUpdate(t, m, special(tea.KeyTab))
 	}
 	for m.brokerUserCursor != index {
-		m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyDown})
+		m = mustUpdate(t, m, special(tea.KeyDown))
 	}
 	m = mustUpdate(t, m, key("e"))
 	if !m.brokerUserEditing {
@@ -48,20 +48,20 @@ func focusRules(t *testing.T, m Model) Model {
 		if i > 5 {
 			t.Fatal("tab never reached the ACL rules")
 		}
-		m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+		m = mustUpdate(t, m, special(tea.KeyTab))
 	}
 	return m
 }
 
 func ctrlS(t *testing.T, m Model) Model {
 	t.Helper()
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ := m.Update(ctrl('s'))
 	return next.(Model)
 }
 
 func TestUserEditorListsACLRules(t *testing.T) {
 	m := openUser(t, aclFakeBroker(), 1)
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"ACL rules (2)", "readwrite", "beetty/#", "read", "opencode/#", "first match wins"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("user editor should show %q:\n%s", want, view)
@@ -69,8 +69,8 @@ func TestUserEditorListsACLRules(t *testing.T) {
 	}
 
 	full := openUser(t, aclFakeBroker(), 0)
-	if !strings.Contains(plain(full.View()), "full access") {
-		t.Errorf("a user without rules should read as full access:\n%s", plain(full.View()))
+	if !strings.Contains(plain(full.view()), "full access") {
+		t.Errorf("a user without rules should read as full access:\n%s", plain(full.view()))
 	}
 }
 
@@ -82,18 +82,18 @@ func TestAddACLRuleAndSaveBroker(t *testing.T) {
 		t.Fatal("a should open the rule editor")
 	}
 	m = typeText(m, t, "alerts/+")
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	if m.brokerACLAccess != server.AccessReadWrite {
 		t.Errorf("a new rule should default to readwrite, got %q", m.brokerACLAccess)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	m = mustUpdate(t, m, special(tea.KeyRight))
 	if m.brokerACLAccess != server.AccessRead {
 		t.Errorf("→ should cycle to read, got %q", m.brokerACLAccess)
 	}
-	if !strings.Contains(plain(m.View()), "read") {
+	if !strings.Contains(plain(m.view()), "read") {
 		t.Error("rule editor should show the access value")
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter}) // enter on access saves the rule
+	m = mustUpdate(t, m, special(tea.KeyEnter)) // enter on access saves the rule
 	if m.brokerACLEditing {
 		t.Fatalf("enter on access should save the rule, err %q", m.brokerErr)
 	}
@@ -116,20 +116,20 @@ func TestEditDeleteAndReorderACLRules(t *testing.T) {
 	m := focusRules(t, openUser(t, bridge, 1))
 
 	// Edit the first rule's access: readwrite → read → write.
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	if !m.brokerACLEditing || m.brokerACLFilter != "beetty/#" {
 		t.Fatalf("enter should edit the selected rule: %+v", m.brokerACLFilter)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
-	m = mustUpdate(t, m, key(" "))
-	m = mustUpdate(t, m, key(" "))
+	m = mustUpdate(t, m, special(tea.KeyTab))
+	m = mustUpdate(t, m, special(tea.KeySpace))
+	m = mustUpdate(t, m, special(tea.KeySpace))
 	m = ctrlS(t, m)
 	if m.brokerACLEditing || m.brokerUserACL[0].Access != server.AccessWrite {
 		t.Fatalf("edited rule = %+v (err %q)", m.brokerUserACL[0], m.brokerErr)
 	}
 
 	// Move the second rule up, with K and shift+up alike.
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m = mustUpdate(t, m, special(tea.KeyDown))
 	m = mustUpdate(t, m, key("K"))
 	if m.brokerUserACL[0].Filter != "opencode/#" || m.brokerACLCursor != 0 {
 		t.Fatalf("K should move the rule up: %+v cursor %d", m.brokerUserACL, m.brokerACLCursor)
@@ -138,7 +138,7 @@ func TestEditDeleteAndReorderACLRules(t *testing.T) {
 	if m.brokerUserACL[1].Filter != "opencode/#" || m.brokerACLCursor != 1 {
 		t.Fatalf("J should move the rule down: %+v cursor %d", m.brokerUserACL, m.brokerACLCursor)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyShiftUp})
+	m = mustUpdate(t, m, tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift})
 	if m.brokerUserACL[0].Filter != "opencode/#" {
 		t.Fatalf("shift+up should move the rule up: %+v", m.brokerUserACL)
 	}
@@ -170,7 +170,7 @@ func TestACLRuleValidation(t *testing.T) {
 	if !m.brokerACLEditing || m.brokerErr != `Invalid filter "a/#/b"` {
 		t.Errorf("bad filter: editing=%v err=%q", m.brokerACLEditing, m.brokerErr)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = mustUpdate(t, m, special(tea.KeyEsc))
 	if m.brokerACLEditing || len(m.brokerUserACL) != 0 || !m.brokerUserEditing {
 		t.Errorf("esc should drop the rule and stay in the user editor: %+v", m.brokerUserACL)
 	}
@@ -180,7 +180,7 @@ func TestCancellingUserEditDiscardsRuleChanges(t *testing.T) {
 	bridge := aclFakeBroker()
 	m := focusRules(t, openUser(t, bridge, 1))
 	m = mustUpdate(t, m, key("x"))
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEsc}) // cancel the user edit
+	m = mustUpdate(t, m, special(tea.KeyEsc)) // cancel the user edit
 	if got := len(m.brokerUsers[1].ACL); got != 2 {
 		t.Errorf("cancelled edit changed the rules: %d left", got)
 	}
@@ -192,7 +192,7 @@ func TestCancellingUserEditDiscardsRuleChanges(t *testing.T) {
 func TestBrokerStatusShowsUserAccess(t *testing.T) {
 	m := brokerModel(t, aclFakeBroker())
 	m = mustUpdate(t, m, key("b"))
-	view := plain(m.View())
+	view := plain(m.view())
 	for _, want := range []string{"beetty · full access", "phone · 2 ACL rules"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("status should show %q:\n%s", want, view)
@@ -202,11 +202,11 @@ func TestBrokerStatusShowsUserAccess(t *testing.T) {
 
 func TestUserFieldsStillCycleAndEnterSaves(t *testing.T) {
 	m := openUser(t, aclFakeBroker(), 0)
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = mustUpdate(t, m, special(tea.KeyTab))
 	if m.brokerUserFocus != brokerUserFieldPassword {
 		t.Fatalf("tab from username should reach the password, got %d", m.brokerUserFocus)
 	}
-	m = mustUpdate(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = mustUpdate(t, m, special(tea.KeyEnter))
 	if m.brokerUserEditing {
 		t.Errorf("enter on the password should still save the user, err %q", m.brokerErr)
 	}
@@ -215,19 +215,19 @@ func TestUserFieldsStillCycleAndEnterSaves(t *testing.T) {
 func TestBrokerFooterHintsFollowTheScreen(t *testing.T) {
 	bridge := aclFakeBroker()
 	status := mustUpdate(t, brokerModel(t, bridge), key("b"))
-	if !strings.Contains(plain(status.View()), "l logs · e configure · esc back") {
-		t.Errorf("status footer:\n%s", plain(status.View()))
+	if !strings.Contains(plain(status.view()), "l logs · e configure · esc back") {
+		t.Errorf("status footer:\n%s", plain(status.view()))
 	}
 	editor := mustUpdate(t, status, key("e"))
-	if !strings.Contains(plain(editor.View()), "ctrl+s save & restart") {
-		t.Errorf("broker editor footer:\n%s", plain(editor.View()))
+	if !strings.Contains(plain(editor.view()), "ctrl+s save & restart") {
+		t.Errorf("broker editor footer:\n%s", plain(editor.view()))
 	}
 	rules := focusRules(t, openUser(t, bridge, 1))
-	if !strings.Contains(plain(rules.View()), "K/J move") {
-		t.Errorf("rule list footer:\n%s", plain(rules.View()))
+	if !strings.Contains(plain(rules.view()), "K/J move") {
+		t.Errorf("rule list footer:\n%s", plain(rules.view()))
 	}
 	rule := mustUpdate(t, rules, key("a"))
-	if !strings.Contains(plain(rule.View()), "space/←→ access") {
-		t.Errorf("rule editor footer:\n%s", plain(rule.View()))
+	if !strings.Contains(plain(rule.view()), "space/←→ access") {
+		t.Errorf("rule editor footer:\n%s", plain(rule.view()))
 	}
 }
