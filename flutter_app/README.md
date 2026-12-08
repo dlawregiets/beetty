@@ -37,9 +37,9 @@ make apk     # from the repo root
 ```
 
 `make apk` builds the release APK without touching the version and leaves it at
-`build/app/outputs/flutter-apk/app-release.apk`. Release versions come from the
-repo-root `VERSION` file, and `make release` prepares the release commit; you do
-not bump `pubspec.yaml` by hand.
+`flutter_app/build/app/outputs/flutter-apk/app-release.apk`. Release versions
+come from the repo-root `VERSION` file, and `make release` prepares the release
+commit; you do not bump `pubspec.yaml` by hand.
 
 Release APKs are arm64-only (`android/app/build.gradle.kts` drops the other
 ABIs from the release variant), which keeps the APK around 22 MB instead of
@@ -48,9 +48,11 @@ suffix `.debug`, and are signed with the debug key so they install next to a
 release build. To ship every ABI anyway, run
 `./gradlew app:assembleRelease -PbeettyAllAbis=true` from `android/`.
 
-The release build reuses `.toolchains/keys/beetty-release.jks` and
-`.toolchains/keys/keystore.properties`, so it upgrades the installed app in
-place and keeps the same package ID (`com.dlawregiets.beetty`).
+The release build signs with `.toolchains/keys/keystore.properties` (the
+personal key in `.toolchains/keys/beetty-release.jks`) when it exists; without
+it, Gradle falls back to the debug key. A debug-key-signed APK cannot update an
+install signed with the release key. For an unsigned APK to sign elsewhere, run
+`./gradlew app:assembleRelease -PbeettyUnsigned=1` from `android/`.
 
 macOS release (on a Mac):
 

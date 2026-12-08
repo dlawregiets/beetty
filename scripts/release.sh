@@ -81,6 +81,38 @@ last_tag() {
   git tag --list 'v[0-9]*' | sort -V | tail -n1
 }
 
+# The release workflow creates tags on the remote, so a checkout that has not
+# fetched them would think VERSION was ahead. Fetch tag names only; branch refs
+# stay alone. Offline is a warning, not a failure: local tags still work.
+fetch_tags() {
+  if git remote get-url origin >/dev/null 2>&1; then
+    if ! git fetch --quiet origin 'refs/tags/*:refs/tags/*' 2>/dev/null; then
+      echo "WARNING: could not fetch tags from origin; using local tags." >&2
+      echo "         Run 'git fetch --tags origin' to see why." >&2
+    fi
+  else
+    echo "WARNING: no origin remote; using local tags." >&2
+  fi
+}
+
+# Go module paths carry the major version from v2 on: a v2 tag needs /v2 on the
+# module path, or `go install` at that version cannot resolve.
+check_tui_module_major() {
+  local version="$1" components="$2" major module
+  case ",$components," in
+    *,tui,*) ;;
+    *) return 0 ;;
+  esac
+  major="${version%%.*}"
+  [ "$major" -ge 2 ] || return 0
+  [ -f "$ROOT/tui/go.mod" ] || die "TUI is selected but tui/go.mod is missing"
+  module="$(sed -n 's/^module[[:space:]]*//p' "$ROOT/tui/go.mod" | head -n1)"
+  case "$module" in
+    */v"$major") return 0 ;;
+  esac
+  die "the TUI module is $module, but v$version needs .../v$major. Migrate tui/go.mod and its imports before releasing the TUI at a major version."
+}
+
 bump_version() {
   local major minor patch
   IFS=. read -r major minor patch <<<"$1"
@@ -171,15 +203,16 @@ do_release() {
       die "the tree has uncommitted changes; commit or stash them first"
   fi
 
+  fetch_tags
   last="$(last_tag)"
   if [ -n "$last" ]; then
     last_version="${last#v}"
     if [ "$current" != "$last_version" ]; then
       newest="$(printf '%s\n%s\n' "$current" "$last_version" | sort -V | tail -n1)"
       if [ "$newest" = "$current" ]; then
-        die "VERSION is $current but the last tag is $last. A release commit landed but its workflow failed or never ran. Re-run that workflow; do not hand-edit VERSION and do not tag by hand."
+        die "VERSION is $current but the last local tag is $last. If the release workflow created a newer tag, fetch it with 'git fetch --tags origin'. Otherwise a release commit landed but its workflow failed or never ran; re-run that workflow. Do not hand-edit VERSION and do not tag by hand."
       fi
-      die "VERSION is $current but the last tag is $last. Restore VERSION to $last_version."
+      die "VERSION is $current but the last local tag is $last. Restore VERSION to $last_version."
     fi
   fi
 
@@ -190,6 +223,7 @@ do_release() {
     level="$(next_level HEAD)" || die "nothing to release: no commits"
   fi
   next="$(bump_version "$current" "$level")"
+  check_tui_module_major "$next" "$components"
   code="$(version_code "$next")"
   today="$(date +%F)"
 

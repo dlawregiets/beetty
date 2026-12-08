@@ -15,7 +15,7 @@ on:
     branches: [main]
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
@@ -97,6 +97,21 @@ jobs:
             echo "::error::version code $code is above the Android cap"
             exit 1
           fi
+          if [ "$TUI" = true ]; then
+            major="${version%%.*}"
+            if [ "$major" -ge 2 ]; then
+              module="$(sed -n 's/^module[[:space:]]*//p' tui/go.mod \
+                | head -n1)"
+              case "$module" in
+                */v"$major") ;;
+                *)
+                  echo "::error::tui/go.mod module is $module,"
+                  echo "::error::but v$version needs .../v$major"
+                  exit 1
+                  ;;
+              esac
+            fi
+          fi
           tag="v$version"
           tags=("$tag")
           if [ "$TUI" = true ]; then tags+=("tui/$tag"); fi
@@ -112,27 +127,6 @@ jobs:
             fi
           done
           echo "code=$code" >> "$GITHUB_OUTPUT"
-
-      - name: Tag the release commit
-        if: steps.check.outputs.release == 'true'
-        env:
-          VERSION: ${{ steps.check.outputs.version }}
-          TUI: ${{ steps.check.outputs.tui }}
-          FLUTTER: ${{ steps.check.outputs.flutter }}
-        run: |
-          set -euo pipefail
-          tags=("v$VERSION")
-          # Go tags a module in a subdirectory as tui/vX.Y.Z, so the terminal
-          # module gets one too when the terminal client ships.
-          if [ "$TUI" = true ]; then tags+=("tui/v$VERSION"); fi
-          if [ "$FLUTTER" = true ]; then tags+=("flutter_app/v$VERSION"); fi
-          for candidate in "${tags[@]}"; do
-            if ! git rev-parse -q --verify \
-              "refs/tags/$candidate" >/dev/null; then
-              git tag "$candidate" "$GITHUB_SHA"
-            fi
-            git push origin "refs/tags/$candidate"
-          done
 
   apk:
     name: Android APK
@@ -152,7 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.version.outputs.version }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-java@v6
         with:
@@ -257,7 +251,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.version.outputs.version }}
+          ref: ${{ github.sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -303,7 +297,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.version.outputs.version }}
+          ref: ${{ github.sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -346,7 +340,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.version.outputs.version }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-go@v7
         with:
@@ -400,6 +394,12 @@ jobs:
           echo "::error::a build job failed, nothing is published"
           exit 1
 
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+
       - uses: actions/download-artifact@v8
         with:
           pattern: dist-*
@@ -447,6 +447,30 @@ jobs:
           raw MQTT TCP, so the broker needs a \`ws://\`/\`wss://\` listener.
           EOF
           fi
+
+      # Tags are created only after every build succeeded, so a failed run
+      # cannot leave a tag that makes the next release look finished.
+      - name: Tag the release commit
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TUI: ${{ needs.version.outputs.tui }}
+          FLUTTER: ${{ needs.version.outputs.flutter }}
+        run: |
+          set -euo pipefail
+          tags=("v$VERSION")
+          # Go tags a module in a subdirectory as tui/vX.Y.Z, so the terminal
+          # module gets one too when the terminal client ships.
+          if [ "$TUI" = true ]; then tags+=("tui/v$VERSION"); fi
+          if [ "$FLUTTER" = true ]; then
+            tags+=("flutter_app/v$VERSION")
+          fi
+          for candidate in "${tags[@]}"; do
+            if ! git rev-parse -q --verify \
+              "refs/tags/$candidate" >/dev/null; then
+              git tag "$candidate" "$GITHUB_SHA"
+            fi
+          done
+          git push --atomic origin "${tags[@]/#/refs/tags/}"
 
       - uses: softprops/action-gh-release@v3
         with:

@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../core/storage_io.dart';
 import '../data/database.dart';
 
 /// Runs in the notification plugin's background isolate when the user taps
@@ -15,11 +14,7 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
   if (messageId == null || messageId.isEmpty) return;
   WidgetsFlutterBinding.ensureInitialized();
 
-  final file = Platform.isAndroid
-      ? File('/data/user/0/com.dlawregiets.beetty/databases/beetty.db')
-      : File(
-          '${Platform.environment['HOME']}/Library/Application Support/Beetty/beetty.db',
-        );
+  final file = await beettyDatabaseFile();
   if (!await file.exists()) return;
   final database = AppDatabase(NativeDatabase.createInBackground(file));
   try {

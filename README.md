@@ -120,8 +120,10 @@ build, and always use the debug key.
 `android/app/build.gradle.kts` signs release builds with
 `.toolchains/keys/keystore.properties` (the personal key in
 `.toolchains/keys/beetty-release.jks`, gitignored) and falls back to the debug key
-when that keystore is missing. Keep the personal keystore: Android updates
-require the same signing key.
+when that keystore is missing. A debug-key-signed APK cannot update an install
+signed with the release key. For an unsigned APK to sign elsewhere, run
+`./gradlew app:assembleRelease -PbeettyUnsigned=1` from `flutter_app/android`.
+Keep the personal keystore: Android updates require the same signing key.
 
 ### Build and run the web client
 
@@ -522,12 +524,18 @@ git push                                       # plain push; CI tags
 Pushing `release: v<version>` to `main` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml). It checks
 that the commit subject, `VERSION`, `CHANGELOG.md` and the selected tags all
-agree, then creates `v<version>` and the tags for the selected clients:
-`tui/v<version>` for the terminal client (the Go module tag for the nested
-`tui/` module) and `flutter_app/v<version>` for the Flutter app. Only those
-clients are built: `beetty` binaries for the terminal, the arm64 APK, web bundle
-and macOS DMG for the Flutter app. One GitHub release holds the assets of that
-release plus `SHA256SUMS.txt`.
+agree, builds the selected clients, and only then creates `v<version>` and
+their component tags: `tui/v<version>` for the terminal client (the Go module
+tag for the nested `tui/` module) and `flutter_app/v<version>` for the Flutter
+app. Only those clients are built: `beetty` binaries for the terminal, the
+arm64 APK, web bundle and macOS DMG for the Flutter app. One GitHub release holds
+the assets of that release plus `SHA256SUMS.txt`.
+
+`make release` fetches tags first, because the workflow creates them on the
+remote. If that fetch fails (offline), run `git fetch --tags origin` before the
+next release. A major version also needs the nested Go module path migrated to
+`/v2` (or the matching suffix) before the terminal client can ship at that
+version; `make release` refuses the TUI until `tui/go.mod` matches.
 
 Never create or push a release tag by hand. A pushed tag does not trigger a
 release: the workflow only runs on a push to `main`. Android's `versionCode` is
