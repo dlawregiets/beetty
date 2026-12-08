@@ -63,6 +63,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A debug build installs next to a release build and is always
+            // signed with the debug key, never the release key.
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             // -PbeettyUnsigned (or =true/=1) leaves the release APK unsigned so
             // signing can happen outside Gradle; =false/=0 signs as usual.

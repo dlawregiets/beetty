@@ -104,32 +104,26 @@ needed; Flutter writes its own on demand.
 ### Build and install Android
 
 ```bash
-scripts/android-release.sh
-# sign apks/beetty-<versionName>-b<build>-arm64-unsigned.apk with your key
-adb install -r apks/beetty-<versionName>-b<build>-arm64.apk
+make apk                       # flutter build apk --release
+adb install -r flutter_app/build/app/outputs/flutter-apk/app-release.apk
 ```
 
-The script bumps the build number in `flutter_app/pubspec.yaml`, builds the
-release APK, copies it to `apks/` and leaves it unsigned, so signing can use a
-key shared with your other apps. Every commit bumps the build number, and
-`apks/` is gitignored: artifacts are never committed.
-
-To build without touching the version, run `flutter build apk --release` from
-`flutter_app/`.
-
-Release APKs are arm64-only, which keeps them around 22 MB instead of ~63 MB
-with three copies of the Flutter engine. Debug builds keep every ABI, so
-emulators still work; to package every ABI in a release, run
+`make apk` builds the release APK without touching the version. Release APKs
+are arm64-only, which keeps them around 22 MB instead of ~63 MB with three
+copies of the Flutter engine. Debug builds keep every ABI, so emulators still
+work; to package every ABI in a release, run
 `./gradlew app:assembleRelease -PbeettyAllAbis=true` from `flutter_app/android`.
 
-For a debug build on a connected device, use `flutter run -d <device>`.
-`android/app/build.gradle.kts` signs ordinary builds with
+For a debug build on a connected device, use `flutter run -d <device>`. Debug
+builds get the application id suffix `.debug`, so they install next to a release
+build, and always use the debug key.
+`android/app/build.gradle.kts` signs release builds with
 `.toolchains/keys/keystore.properties` (the personal key in
 `.toolchains/keys/beetty-release.jks`, gitignored) and falls back to the debug key
-when that keystore is missing. `scripts/android-release.sh` passes
-`-PbeettyUnsigned` instead, which leaves the release APK unsigned for signing
-elsewhere, for example with a key shared across apps. Keep the personal
-keystore: Android updates require the same signing key.
+when that keystore is missing. A debug-key-signed APK cannot update an install
+signed with the release key. For an unsigned APK to sign elsewhere, run
+`./gradlew app:assembleRelease -PbeettyUnsigned=1` from `flutter_app/android`.
+Keep the personal keystore: Android updates require the same signing key.
 
 ### Build and run the web client
 
@@ -489,24 +483,24 @@ make ci      # the above plus release web and APK builds (~1 min)
 
 Both delegate to `scripts/ci.sh`, which sources `scripts/env.sh` and works
 offline once dependencies are fetched. CI never bumps the version and never
-writes to `apks/`.
+writes build artifacts into the tree.
 
-Version bumps have their own targets:
+Release preparation has its own targets:
 
 ```bash
-make bump-patch   # 1.6.12+36 -> 1.6.13+37, then check and ci
-make bump-minor   # 1.6.12+36 -> 1.7.0+37,  then check and ci
-make bump-major   # 1.6.12+36 -> 2.0.0+37,  then check and ci
+make release                          # both clients
+make release COMPONENTS=tui           # the terminal client alone
+make release COMPONENTS=flutter_app   # the Flutter app alone
+make release DRY_RUN=1                # print the next version and commit
+make changelog                        # backfill old v* tag sections
 ```
 
-Each one updates `version` in `flutter_app/pubspec.yaml` (the build number
-always increments so `versionCode` never repeats), runs the fast checks, then
-runs the full CI. `scripts/bump-version.sh <kind> --dry-run` shows the result
-without writing.
-
-`make release` builds and archives an APK to `apks/` without touching the
-version name; add `--no-bump` via `scripts/android-release.sh --no-bump` to
-archive the current version as-is. Run `make` for the full target list.
+`make release` derives the next version from the Conventional Commits since the
+last `v*` tag (`feat` bumps minor, `!` or a `BREAKING CHANGE:` footer bumps
+major, everything else bumps patch), updates `VERSION`,
+`flutter_app/pubspec.yaml` and `CHANGELOG.md`, and commits exactly those files
+with the subject `release: v<version>` and a `Components:` line naming the
+selected clients. It does not tag and does not push.
 
 No git hooks are installed. Hosted CI runs the same scripts:
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `scripts/ci.sh --full`
@@ -514,41 +508,55 @@ on every pull request and on `main`, plus the macOS app build on `main`.
 
 ### Release
 
-The TUI and the Flutter app release separately: the tag names the directory that
-ships, and its version. The tag is the whole story, so you do not bump
-`flutter_app/pubspec.yaml` for a release: CI overwrites its `version` while
-building.
+`VERSION` holds the one version number. `make release` updates every copy, so
+nobody edits a version file by hand. The TUI and the Flutter app can ship
+together or separately; each release still uses the next repo version.
 
 ```bash
-git tag tui/v1.8.3                 # beetty binaries for Linux/macOS/Windows
-git tag flutter_app/v1.8.3        # APK, web bundle, macOS DMG
-git push origin tui/v1.8.3         # push the one you want to release
+make release DRY_RUN=1                         # preview
+make release                                   # both clients
+make release COMPONENTS=tui                    # terminal only
+make release COMPONENTS=flutter_app            # Flutter app only
+make check                                     # quality gates before push
+git push                                       # plain push; CI tags
 ```
 
-Android still needs a build number (`versionCode`) that only goes up, and the
-tag carries none, so the workflow uses its own run counter plus an offset. The
-number therefore differs from the tag; nothing to keep by hand. Add a
-prerelease suffix to either tag (`flutter_app/v1.9.0-rc1`) to publish it as a
-prerelease.
+Pushing `release: v<version>` to `main` runs
+[`.github/workflows/release.yml`](.github/workflows/release.yml). It checks
+that the commit subject, `VERSION`, `CHANGELOG.md` and the selected tags all
+agree, builds the selected clients, and only then creates `v<version>` and
+their component tags: `tui/v<version>` for the terminal client (the Go module
+tag for the nested `tui/` module) and `flutter_app/v<version>` for the Flutter
+app. Only those clients are built: `beetty` binaries for the terminal, the
+arm64 APK, web bundle and macOS DMG for the Flutter app. One GitHub release holds
+the assets of that release plus `SHA256SUMS.txt`.
 
-Either tag runs
-[`.github/workflows/release.yml`](.github/workflows/release.yml), which only
-builds that half of the project and publishes one GitHub release with the
-matching assets plus `SHA256SUMS.txt`: the arm64 APK, the web bundle and the
-macOS DMG for `flutter_app/`, the `beetty` binaries for `tui/`. CI rejects a tag
-whose version does not look like `x.y.z` (or `x.y.z-rc1`).
+`make release` fetches tags first, because the workflow creates them on the
+remote. If that fetch fails (offline), run `git fetch --tags origin` before the
+next release. A major version also needs the nested Go module path migrated to
+`/v2` (or the matching suffix) before the terminal client can ship at that
+version; `make release` refuses the TUI until `tui/go.mod` matches.
+
+Never create or push a release tag by hand. A pushed tag does not trigger a
+release: the workflow only runs on a push to `main`. Android's `versionCode` is
+derived from the version as `major * 1_000_000 + minor * 1_000 + patch`, so it
+only goes up and is not kept by hand.
 
 The APK is signed with the debug key unless the `KEYSTORE_BASE64`,
 `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` repository secrets hold a
 release keystore; the macOS DMG is ad-hoc signed and not notarized.
+
+A release with nothing user-visible gets `- No user-visible changes.` under its
+heading, so the release commit is never empty.
 
 ## Disk space
 
 Long-lived checkouts accumulate tens of GB of ignored build state.
 `scripts/clean-artifacts.sh` lists it with sizes, asks, then deletes everything
 regenerable: Flutter `build/` and `.dart_tool/`, Gradle caches, the npm cache,
-`tui/bin/`, and archived APKs beyond the newest 3. The emulator, SDKs, JDK and
-pub cache stay. Next build re-downloads Gradle and its dependencies.
+`tui/bin/`, and any APKs an older local script left in `apks/`. The emulator,
+SDKs, JDK and pub cache stay. Next build re-downloads Gradle and its
+dependencies.
 
 ```bash
 scripts/clean-artifacts.sh --dry-run   # show sizes only

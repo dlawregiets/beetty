@@ -61,7 +61,7 @@ check_shell_syntax() {
 source "$ROOT/scripts/env.sh" >/dev/null
 
 step "shell syntax" check_shell_syntax
-step "python syntax" python3 -m compileall -q "$ROOT/tools"
+step "python syntax" python3 -m compileall -q "$ROOT/tools" "$ROOT/scripts"
 
 cd "$APP_DIR"
 if command -v go >/dev/null 2>&1 && [ -f "$ROOT/tui/go.mod" ]; then

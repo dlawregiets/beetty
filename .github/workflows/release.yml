@@ -1,83 +1,139 @@
 name: Release
 
-# The TUI and the Flutter app ship on their own tags:
+# A release is the commit `release: vX.Y.Z` on main. This workflow verifies that
+# commit, creates the release tags (tags are never pushed by hand), builds the
+# clients named in the commit, and publishes one GitHub release with those
+# artifacts. A release can ship the terminal client, the Flutter app, or both.
 #
-#   tui/v1.8.3        -> cross-compiled `beetty` binaries
-#   flutter_app/v1.8.3 -> APK, web bundle and macOS DMG
-#
-# The tag alone decides the version: `flutter_app/pubspec.yaml` is rewritten to
-# it before building, so a release never needs a pubspec bump first. Android
-# still needs a build number (versionCode) that only ever goes up, and the tag
-# carries none, so the workflow uses its own run counter. A name may carry a
-# prerelease suffix (`flutter_app/v1.9.0-rc1`), which marks the release a
-# prerelease.
-#
-# The APK is signed with the release keystore when the ANDROID_* secrets are
-# set, and with the debug key otherwise.
+# It never runs on a tag: pushing a tag changes nothing and releases nothing.
+# The version comes once from the VERSION file, not from git, so a release
+# build is reproducible. Android still needs a versionCode, which is derived
+# from the same version as major * 1_000_000 + minor * 1_000 + patch.
 
 on:
   push:
-    tags: ['tui/v*', 'flutter_app/v*']
+    branches: [main]
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  meta:
-    name: Version
+  version:
+    name: Verify release commit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      app: ${{ steps.version.outputs.app }}
-      version: ${{ steps.version.outputs.version }}
-      build: ${{ steps.version.outputs.build }}
+      release: ${{ steps.check.outputs.release }}
+      version: ${{ steps.check.outputs.version }}
+      tui: ${{ steps.check.outputs.tui }}
+      flutter: ${{ steps.check.outputs.flutter }}
+      code: ${{ steps.version.outputs.code }}
     steps:
-      - name: Read the version from the tag
-        id: version
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Is the head commit a release?
+        id: check
         run: |
           set -euo pipefail
-          ref="${GITHUB_REF_NAME}"
-          # x.y.z, optionally with a prerelease suffix: 1.9.0-rc1.
-          name_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
-          case "$ref" in
-            tui/v*)
-              app=tui
-              version="${ref#tui/v}"
-              if [[ ! "$version" =~ $name_re ]]; then
-                echo "::error::tag ${ref} must look like tui/v1.8.3"
+          subject="$(git log -1 --format=%s)"
+          if [[ "$subject" =~ ^release:\ v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            components="$(git log -1 --format=%B \
+              | sed -n 's/^Components: //p' | tail -n1)"
+            case "$components" in
+              "" | all | tui,flutter_app | flutter_app,tui)
+                tui=true
+                flutter=true
+                ;;
+              tui)
+                tui=true
+                flutter=false
+                ;;
+              flutter_app)
+                tui=false
+                flutter=true
+                ;;
+              *)
+                echo "::error::unknown Components: $components"
+                exit 1
+                ;;
+            esac
+            echo "tui=$tui" >> "$GITHUB_OUTPUT"
+            echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "not a release commit: $subject"
+          fi
+
+      - name: Verify version, changelog and tag
+        id: version
+        if: steps.check.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          TUI: ${{ steps.check.outputs.tui }}
+          FLUTTER: ${{ steps.check.outputs.flutter }}
+        run: |
+          set -euo pipefail
+          version="$VERSION"
+          file="$(tr -d '[:space:]' < VERSION)"
+          if [ "$file" != "$version" ]; then
+            echo "::error::the commit subject says v$version" \
+              "but VERSION says $file"
+            exit 1
+          fi
+          python3 scripts/changelog.py check \
+            --path CHANGELOG.md --version "$version"
+          IFS=. read -r major minor patch <<< "$version"
+          code=$(( major * 1000000 + minor * 1000 + patch ))
+          if [ "$code" -gt 2100000000 ]; then
+            echo "::error::version code $code is above the Android cap"
+            exit 1
+          fi
+          if [ "$TUI" = true ]; then
+            major="${version%%.*}"
+            if [ "$major" -ge 2 ]; then
+              module="$(sed -n 's/^module[[:space:]]*//p' tui/go.mod \
+                | head -n1)"
+              case "$module" in
+                */v"$major") ;;
+                *)
+                  echo "::error::tui/go.mod module is $module,"
+                  echo "::error::but v$version needs .../v$major"
+                  exit 1
+                  ;;
+              esac
+            fi
+          fi
+          tag="v$version"
+          tags=("$tag")
+          if [ "$TUI" = true ]; then tags+=("tui/$tag"); fi
+          if [ "$FLUTTER" = true ]; then tags+=("flutter_app/$tag"); fi
+          for candidate in "${tags[@]}"; do
+            if git rev-parse -q --verify "refs/tags/$candidate" >/dev/null; then
+              tagged="$(git rev-list -n1 "$candidate")"
+              if [ "$tagged" != "$GITHUB_SHA" ]; then
+                echo "::error::tag $candidate already points at $tagged,"
+                echo "::error::not at this release commit $GITHUB_SHA"
                 exit 1
               fi
-              build=""
-              ;;
-            flutter_app/v*)
-              app=flutter
-              version="${ref#flutter_app/v}"
-              if [[ ! "$version" =~ $name_re ]]; then
-                echo "::error::tag ${ref} must look like flutter_app/v1.8.3"
-                exit 1
-              fi
-              # versionCode: monotonic across every run of this repo, so it
-              # never goes down the way a hand-kept number can. The offset keeps
-              # it above the small numbers kept by hand in pubspec before.
-              build="$(( GITHUB_RUN_NUMBER + 100 ))"
-              ;;
-            *)
-              echo "::error::unexpected tag ${ref}"
-              exit 1
-              ;;
-          esac
-          echo "app=${app}" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "build=${build}" >> "$GITHUB_OUTPUT"
+            fi
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
   apk:
     name: Android APK
-    needs: meta
-    if: needs.meta.outputs.app == 'flutter'
+    needs: version
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -89,6 +145,8 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-java@v6
         with:
@@ -100,7 +158,8 @@ jobs:
       - name: Install the Android CLI
         run: |
           mkdir -p "$HOME/.local/bin"
-          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/android \
+          curl -fsSL \
+            https://dl.google.com/android/cli/latest/linux_x86_64/android \
             -o "$HOME/.local/bin/android"
           chmod +x "$HOME/.local/bin/android"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -111,7 +170,8 @@ jobs:
       - name: Install the Android SDK
         run: |
           set -euo pipefail
-          export ANDROID_HOME="$HOME/android-sdk" ANDROID_SDK_ROOT="$HOME/android-sdk"
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -121,7 +181,10 @@ jobs:
           android --no-metrics sdk install "${packages[@]}"
           # `android sdk install` exits 0 for a package it cannot find.
           for package in "${packages[@]}"; do
-            [ -d "$ANDROID_HOME/$package" ] || { echo "::error::$package did not install"; exit 1; }
+            if [ ! -d "$ANDROID_HOME/$package" ]; then
+              echo "::error::$package did not install"
+              exit 1
+            fi
           done
 
       - uses: subosito/flutter-action@v2
@@ -131,26 +194,26 @@ jobs:
           cache: true
           pub-cache: true
 
-      # The tag is the version, not pubspec.yaml: `flutter build macos` has no
-      # --build-name/--build-number, so rewriting pubspec is the one way that
-      # gives every target the same version.
-      - name: Stamp the tag version into pubspec
+      - name: Stamp the version into pubspec
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CODE: ${{ needs.version.outputs.code }}
         run: |
           set -euo pipefail
-          sed -i "s/^version:.*/version: ${{ needs.meta.outputs.version }}+${{ needs.meta.outputs.build }}/" \
+          sed -i "s/^version:.*/version: ${VERSION}+${CODE}/" \
             flutter_app/pubspec.yaml
-          grep '^version:' flutter_app/pubspec.yaml
+          grep -qx "version: ${VERSION}+${CODE}" flutter_app/pubspec.yaml
 
       # flutter_app/android/app/build.gradle.kts reads this file and signs with
       # it when present; without it the release build uses the debug key.
-      # storeFile is resolved from the repository root.
       - name: Use the release keystore
         id: signing
         if: env.KEYSTORE_BASE64 != ''
         run: |
           set -euo pipefail
           mkdir -p .toolchains/keys
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > .toolchains/keys/release.jks
+          printf '%s' "$KEYSTORE_BASE64" \
+            | base64 -d > .toolchains/keys/release.jks
           {
             echo "storeFile=.toolchains/keys/release.jks"
             echo "storePassword=${KEYSTORE_PASSWORD}"
@@ -161,12 +224,15 @@ jobs:
 
       - name: Build the APK
         working-directory: flutter_app
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CODE: ${{ needs.version.outputs.code }}
         run: |
           set -euo pipefail
           flutter build apk --release
           mkdir -p ../dist
-          cp build/app/outputs/flutter-apk/app-release.apk \
-            "../dist/beetty-${{ needs.meta.outputs.version }}-b${{ needs.meta.outputs.build }}-arm64.apk"
+          apk="beetty-${VERSION}-b${CODE}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "../dist/$apk"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -176,12 +242,16 @@ jobs:
 
   web:
     name: Web bundle
-    needs: meta
-    if: needs.meta.outputs.app == 'flutter'
+    needs: version
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -190,19 +260,24 @@ jobs:
           cache: true
           pub-cache: true
 
-      - name: Stamp the tag version into pubspec
+      - name: Stamp the version into pubspec
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CODE: ${{ needs.version.outputs.code }}
         run: |
           set -euo pipefail
-          sed -i "s/^version:.*/version: ${{ needs.meta.outputs.version }}+${{ needs.meta.outputs.build }}/" \
+          sed -i "s/^version:.*/version: ${VERSION}+${CODE}/" \
             flutter_app/pubspec.yaml
-          grep '^version:' flutter_app/pubspec.yaml
+          grep -qx "version: ${VERSION}+${CODE}" flutter_app/pubspec.yaml
 
       - name: Build the web bundle
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
           scripts/web-build.sh
           mkdir -p dist
-          tar -czf "dist/beetty-${{ needs.meta.outputs.version }}-web.tar.gz" \
+          tar -czf "dist/beetty-${VERSION}-web.tar.gz" \
             -C flutter_app/build/web .
 
       - uses: actions/upload-artifact@v7
@@ -213,12 +288,16 @@ jobs:
 
   macos:
     name: macOS app
-    needs: meta
-    if: needs.meta.outputs.app == 'flutter'
+    needs: version
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.flutter == 'true'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -227,12 +306,15 @@ jobs:
           cache: true
           pub-cache: true
 
-      - name: Stamp the tag version into pubspec
+      - name: Stamp the version into pubspec
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CODE: ${{ needs.version.outputs.code }}
         run: |
           set -euo pipefail
-          sed -i '' "s/^version:.*/version: ${{ needs.meta.outputs.version }}+${{ needs.meta.outputs.build }}/" \
+          sed -i '' "s/^version:.*/version: ${VERSION}+${CODE}/" \
             flutter_app/pubspec.yaml
-          grep '^version:' flutter_app/pubspec.yaml
+          grep -qx "version: ${VERSION}+${CODE}" flutter_app/pubspec.yaml
 
       - name: Build the DMG
         run: |
@@ -249,12 +331,16 @@ jobs:
 
   tui:
     name: Terminal client
-    needs: meta
-    if: needs.meta.outputs.app == 'tui'
+    needs: version
+    if: >-
+      needs.version.outputs.release == 'true' &&
+      needs.version.outputs.tui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-go@v7
         with:
@@ -263,23 +349,27 @@ jobs:
 
       - name: Cross-compile every supported platform
         working-directory: tui
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PKG: github.com/dlawregiets/beetty/tui/internal/ui
         run: |
           set -euo pipefail
-          version='${{ needs.meta.outputs.version }}'
           mkdir -p ../dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 \
+            windows/amd64 windows/arm64; do
             goos="${target%/*}"
             goarch="${target#*/}"
             ext=""
             [ "$goos" = windows ] && ext=".exe"
-            out="../dist/beetty-${version}-${goos}-${goarch}${ext}"
+            out="../dist/beetty-${VERSION}-${goos}-${goarch}${ext}"
             CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath \
-              -ldflags "-s -w -X github.com/dlawregiets/beetty/tui/internal/ui.Version=${version}" \
+              -ldflags "-s -w -X ${PKG}.Version=${VERSION}" \
               -o "$out" ./cmd/beetty
             echo "built ${out}"
           done
           # A binary that reports dev shipped once, so check the stamp took.
-          "../dist/beetty-${version}-linux-amd64" --version | grep -qx "beetty ${version}"
+          "../dist/beetty-${VERSION}-linux-amd64" --version \
+            | grep -qx "beetty ${VERSION}"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -287,20 +377,28 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  release:
+  publish:
     name: Publish
-    needs: [meta, apk, web, macos, tui]
-    # Only one half of the jobs runs per tag, so the skipped needs must not
-    # skip this job; the first step fails it when a build that did run failed.
-    if: always() && !cancelled()
+    needs: [version, apk, web, macos, tui]
+    # Builds that do not apply to this run are skipped; the first step fails the
+    # job when a build that did run failed.
+    if: always() && needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Fail when a build failed
-        if: needs.meta.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
         run: |
           echo "::error::a build job failed, nothing is published"
           exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
 
       - uses: actions/download-artifact@v8
         with:
@@ -317,19 +415,29 @@ jobs:
 
       - name: Release notes
         env:
-          APP: ${{ needs.meta.outputs.app }}
+          TUI: ${{ needs.version.outputs.tui }}
+          FLUTTER: ${{ needs.version.outputs.flutter }}
           SIGNED: ${{ needs.apk.outputs.signed }}
         run: |
           set -euo pipefail
-          if [ "$APP" = tui ]; then
-            cat > body.md <<'EOF'
+          : > body.md
+          if [ "$TUI" = true ]; then
+            cat >> body.md <<'EOF'
           **Terminal** — single Go binaries per OS/arch; see
           `CONTRIBUTING.md` to build from source instead.
+
           EOF
-          else
-            cat > body.md <<EOF
+          fi
+          if [ "$FLUTTER" = true ]; then
+            if [ "$SIGNED" = true ]; then
+              signing='Signed with the release key.'
+            else
+              signing='Signed with the debug key: fine for sideloading, but it'
+              signing+=' cannot be updated over a Play/release-key install.'
+            fi
+            cat >> body.md <<EOF
           **Android** — \`arm64\` only, like the local release build.
-          $([ "$SIGNED" = true ] && echo 'Signed with the release key.' || echo 'Signed with the debug key: fine for sideloading, but it cannot be updated over a Play/release-key install.')
+          $signing
 
           **macOS** — ad-hoc signed and not notarized, so Gatekeeper blocks it.
           Right-click the app → Open, or run
@@ -340,10 +448,34 @@ jobs:
           EOF
           fi
 
+      # Tags are created only after every build succeeded, so a failed run
+      # cannot leave a tag that makes the next release look finished.
+      - name: Tag the release commit
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TUI: ${{ needs.version.outputs.tui }}
+          FLUTTER: ${{ needs.version.outputs.flutter }}
+        run: |
+          set -euo pipefail
+          tags=("v$VERSION")
+          # Go tags a module in a subdirectory as tui/vX.Y.Z, so the terminal
+          # module gets one too when the terminal client ships.
+          if [ "$TUI" = true ]; then tags+=("tui/v$VERSION"); fi
+          if [ "$FLUTTER" = true ]; then
+            tags+=("flutter_app/v$VERSION")
+          fi
+          for candidate in "${tags[@]}"; do
+            if ! git rev-parse -q --verify \
+              "refs/tags/$candidate" >/dev/null; then
+              git tag "$candidate" "$GITHUB_SHA"
+            fi
+          done
+          git push --atomic origin "${tags[@]/#/refs/tags/}"
+
       - uses: softprops/action-gh-release@v3
         with:
+          tag_name: v${{ needs.version.outputs.version }}
+          name: v${{ needs.version.outputs.version }}
           files: dist/*
           body_path: body.md
           fail_on_unmatched_files: true
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
