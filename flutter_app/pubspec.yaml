@@ -17,7 +17,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 # Set by `make release` from the repo-root VERSION file; do not edit by hand.
-version: 1.8.3+1008003
+version: 1.0.1+1000001
 
 environment:
   sdk: ^3.13.7
