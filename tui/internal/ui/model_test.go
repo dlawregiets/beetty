@@ -15,9 +15,9 @@ import (
 	"github.com/dlawregiets/beetty/tui/internal/mqtt"
 )
 
-var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
+var ansiRE = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
-func plain(s string) string { return ansi.ReplaceAllString(s, "") }
+func plain(s string) string { return ansiRE.ReplaceAllString(s, "") }
 
 func testConfig() config.Config {
 	return config.Config{

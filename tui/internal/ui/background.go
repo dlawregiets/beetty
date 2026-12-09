@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // paintBackground repaints a rendered block with a solid background.
@@ -27,7 +28,7 @@ func paintBackground(block string, background hexColor) string {
 	prefix := probe[:index]
 	suffix := probe[index+1:]
 	if suffix == "" {
-		suffix = "\x1b[0m"
+		suffix = ansi.ResetStyle
 	}
 
 	lines := strings.Split(block, "\n")
@@ -42,6 +43,9 @@ func paintBackground(block string, background hexColor) string {
 		if w := lipgloss.Width(line); w < width {
 			line += strings.Repeat(" ", width-w)
 		}
+		// Lip Gloss v2 ends spans with ansi.ResetStyle ("\x1b[m"); v1 and
+		// glamour still emit "\x1b[0m". Both cut the background.
+		line = strings.ReplaceAll(line, ansi.ResetStyle, ansi.ResetStyle+prefix)
 		line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+prefix)
 		lines[i] = prefix + line + suffix
 	}
