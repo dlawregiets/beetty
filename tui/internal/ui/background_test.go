@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestPaintBackgroundSurvivesNestedResets(t *testing.T) {
@@ -24,7 +25,7 @@ func TestPaintBackgroundSurvivesNestedResets(t *testing.T) {
 			continue
 		}
 		panelLines++
-		resets := strings.Count(line, "\x1b[0m")
+		resets := strings.Count(line, ansi.ResetStyle) + strings.Count(line, "\x1b[0m")
 		bgs := strings.Count(line, prefix)
 		if bgs < resets {
 			t.Errorf("panel line loses its background after a reset (bg=%d resets=%d): %q", bgs, resets, line)
