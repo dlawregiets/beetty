@@ -9,6 +9,8 @@ Release sections that were not written by hand came from commit subjects.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
 ### Added
 
 - Topic views, unread markers, and keyboard shortcuts in the Flutter feed.
@@ -22,3 +24,4 @@ Release sections that were not written by hand came from commit subjects.
 - The terminal client reports the version of the build it came from.
 - The web bundle and its runtime are revalidated, not the browser's copy.
 - The terminal client uses the bee mascot for desktop notification icons.
+
